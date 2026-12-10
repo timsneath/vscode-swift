@@ -1,0 +1,56 @@
+//===----------------------------------------------------------------------===//
+//
+// This source file is part of the VS Code Swift open source project
+//
+// Copyright (c) 2026 the VS Code Swift project authors
+// Licensed under Apache License v2.0
+//
+// See LICENSE.txt for license information
+// See CONTRIBUTORS.txt for the list of VS Code Swift project authors
+//
+// SPDX-License-Identifier: Apache-2.0
+//
+//===----------------------------------------------------------------------===//
+import { captureRecording } from "../capture";
+import { Scenario } from "./scenario";
+
+/** How long Vapor's tests can take to run with code coverage. */
+const VAPOR_TEST_TIMEOUT = 15 * 60_000;
+
+/**
+ * Running all of Vapor's tests with code coverage from the Testing view, ending with the results
+ * and the Test Coverage view. The test run is sped up in the recording.
+ *
+ * Capture this with a toolchain that isn't managed by swiftly. swiftly 1.2.0 prints a detailed
+ * RunProgramError, including the whole environment, whenever `swiftly run swift test` exits
+ * with a failure, and that output appears in the Test Results view.
+ */
+export const runTests: Scenario = {
+    name: "runTests",
+    asset: "assets/walkthrough/images/runTests.gif",
+    project: "vapor",
+    sidebarWidth: 235,
+    async run({ page, workbench, output, reviewDir }) {
+        await workbench.openFile("Tests/VaporTests/ApplicationTests.swift");
+        await workbench.waitForIdle();
+        await workbench.clearNotifications();
+        await workbench.parkPointer();
+
+        await captureRecording(page, output, reviewDir, async recording => {
+            await page.waitForTimeout(800);
+            await workbench.showViewContainer("Testing");
+            await workbench.expandTreeItem("VaporTests");
+            await page.waitForTimeout(600);
+            await workbench.clickViewAction("Run Tests with Coverage");
+            await workbench.parkPointer();
+            await recording.fastForward(async () => {
+                await page
+                    .locator(".pane-header", { hasText: /Test Coverage/i })
+                    .first()
+                    .waitFor({ state: "visible", timeout: VAPOR_TEST_TIMEOUT });
+                await workbench.waitForIdle(VAPOR_TEST_TIMEOUT);
+            });
+            await page.waitForTimeout(2000);
+        });
+    },
+};
