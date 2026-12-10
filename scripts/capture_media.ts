@@ -178,6 +178,8 @@ async function captureScenario(
                 return folder;
             },
         });
+        // Fail, rather than keep a capture of the wrong size, if the window changed size.
+        await vscode.checkSize();
         if (output.endsWith(".png")) {
             await optimizePng(output, log);
         }

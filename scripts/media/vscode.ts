@@ -134,10 +134,18 @@ export interface LaunchOptions {
     log: (message: string) => void;
 }
 
+/** How many times to set the window's size if something, such as the window manager, changes it. */
+const RESIZE_ATTEMPTS = 3;
+
+export interface CaptureWindow {
+    app: ElectronApplication;
+    page: Page;
+    /** Fails unless the window is still the capture size. */
+    checkSize(): Promise<void>;
+}
+
 /** Launches VS Code with a fresh profile and returns its main window at the capture size. */
-export async function launchVSCode(
-    options: LaunchOptions
-): Promise<{ app: ElectronApplication; page: Page }> {
+export async function launchVSCode(options: LaunchOptions): Promise<CaptureWindow> {
     const userSettingsDir = path.join(options.userDataDir, "User");
     await mkdir(userSettingsDir, { recursive: true });
     await writeFile(
@@ -179,22 +187,48 @@ export async function launchVSCode(
         const page = await app.firstWindow();
         await page.waitForSelector(".monaco-workbench", { timeout: 60_000 });
         await page.evaluate(pointerScript());
-        await app.evaluate(({ BrowserWindow }, size) => {
-            const window = BrowserWindow.getAllWindows()[0];
-            window.unmaximize();
-            window.setContentSize(size.width, size.height);
-            window.center();
-        }, WINDOW_SIZE);
-        // Let the window take its new size and apply the user's theme before anything is
-        // captured. Until then, VS Code briefly shows its default theme at the previous size.
         // A zoom level changes the size of the page's CSS pixels by 1.2 for each level.
         const zoom = 1.2 ** Number(options.settings?.["window.zoomLevel"] ?? 0);
-        await page.waitForFunction(
+        const isCaptureSize =
             `Math.abs(window.innerWidth * ${zoom} - ${WINDOW_SIZE.width}) < 1 && ` +
-                `Math.abs(window.innerHeight * ${zoom} - ${WINDOW_SIZE.height}) < 1`
-        );
-        await page.waitForTimeout(1500);
-        return { app, page };
+            `Math.abs(window.innerHeight * ${zoom} - ${WINDOW_SIZE.height}) < 1`;
+        const checkSize = async () => {
+            if (!(await page.evaluate(isCaptureSize))) {
+                const size = await page.evaluate(
+                    `[window.innerWidth, window.innerHeight].map(n => Math.round(n * ${zoom}))`
+                );
+                throw new Error(
+                    `The window is ${String(size).replace(",", "×")}, not ` +
+                        `${WINDOW_SIZE.width}×${WINDOW_SIZE.height}. Something, such as the ` +
+                        "window manager, maximized or resized it."
+                );
+            }
+        };
+        for (let attempt = 1; ; attempt++) {
+            await app.evaluate(({ BrowserWindow }, size) => {
+                const window = BrowserWindow.getAllWindows()[0];
+                window.unmaximize();
+                window.setContentSize(size.width, size.height);
+                window.center();
+            }, WINDOW_SIZE);
+            // Let the window take its new size and apply the user's theme before anything is
+            // captured. Until then, VS Code briefly shows its default theme at the previous
+            // size. Some window managers maximize a new window shortly after it appears, which
+            // undoes the resize, so check that the size has held before going on.
+            await page
+                .waitForFunction(isCaptureSize, undefined, { timeout: 10_000 })
+                .catch(() => {});
+            await page.waitForTimeout(1500);
+            try {
+                await checkSize();
+                break;
+            } catch (error) {
+                if (attempt === RESIZE_ATTEMPTS) {
+                    throw error;
+                }
+            }
+        }
+        return { app, page, checkSize };
     } catch (error) {
         await app.close().catch(() => {});
         throw error;
