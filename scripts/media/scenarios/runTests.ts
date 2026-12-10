@@ -44,10 +44,24 @@ export const runTests: Scenario = {
             await workbench.clickViewAction("Run Tests with Coverage");
             await workbench.parkPointer();
             await recording.fastForward(async () => {
+                // The Testing view shows Cancel Test Run while tests run. The extension opens the
+                // Test Coverage view as soon as a run ends, unless it couldn't compute coverage.
+                const cancel = page
+                    .locator(".part.sidebar .action-label[aria-label^='Cancel Test Run']")
+                    .first();
+                await cancel.waitFor({ state: "visible", timeout: 60_000 });
+                await cancel.waitFor({ state: "hidden", timeout: VAPOR_TEST_TIMEOUT });
                 await page
                     .locator(".pane-header", { hasText: /Test Coverage/i })
                     .first()
-                    .waitFor({ state: "visible", timeout: VAPOR_TEST_TIMEOUT });
+                    .waitFor({ state: "visible", timeout: 30_000 })
+                    .catch(() => {
+                        throw new Error(
+                            "The test run ended without showing code coverage. The Swift " +
+                                "extension's log, in logs-runTests, says why after " +
+                                '"Failed to compute code coverage".'
+                        );
+                    });
                 await workbench.waitForIdle(VAPOR_TEST_TIMEOUT);
             });
             await page.waitForTimeout(2000);
