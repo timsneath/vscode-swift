@@ -43,6 +43,9 @@ const SETTINGS = {
     // Dark+ rather than the default theme, whose near-black background looks stark in
     // recordings. It's built in, and its syntax colors are the same as the default's.
     "workbench.colorTheme": "Dark+",
+    // Dark+ makes the status bar a strong purple until a folder is opened. Use the title bar's
+    // gray instead, which is quieter.
+    "workbench.colorCustomizations": { "statusBar.noFolderBackground": "#3C3C3C" },
     "workbench.startupEditor": "none",
     "workbench.enableExperiments": false,
     "workbench.welcomePage.walkthroughs.openOnInstall": false,
