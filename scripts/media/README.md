@@ -5,6 +5,7 @@
 ## Requirements
 
 - **Linux with a desktop session, or macOS.** The published media were captured on Ubuntu. Run the script from a terminal in the desktop session: VS Code opens a real window, so it won't work over SSH without a display.
+- **A display with room for a 960×635 window**, plus its title bar and frame, after any display scaling. For a VM, make its window big enough, or give it a higher resolution.
 - **Node.js** at the version in `.nvmrc`, with the repository's dependencies installed (`npm ci`).
 - **A Swift toolchain** on `PATH`, including LLDB, which the debugger recordings use. Don't use a toolchain that swiftly manages for captures you intend to publish: when a test fails, swiftly prints its own error, and that appears in the recording.
 - **git and unzip**, which prepare the Vapor and SlothCreator projects.
@@ -12,7 +13,7 @@
 - **An empty or missing `~/swift` folder.** See [Folders the script uses](#folders-the-script-uses).
 - Optionally, **oxipng**, which shrinks PNG screenshots without changing them.
 
-The script checks the requirements it can before it starts, and lists everything that's missing.
+The script checks the requirements it can before it starts, and lists everything that's missing. It checks the display once VS Code's window opens.
 
 ## Capturing
 
@@ -65,6 +66,8 @@ Some differences between runs are expected: process IDs, test durations, timesta
 ## Troubleshooting
 
 **"`~/swift` isn't empty."** A previous run was interrupted before it could clean up, or the folder has your own projects in it. Move anything you want to keep, then remove the rest.
+
+**"The display has room for a … window."** The window would be smaller than the capture size, so the window manager would shrink it. Use a higher resolution or less display scaling. In a VM, make its window bigger, or turn off the option that scales the VM's resolution to fit its window.
 
 **"LLDB couldn't run hello_world."** Before the recordings that use the debugger, the script checks that LLDB can launch the program. To reproduce the problem, run the command in the message. On a Linux VM on an Apple M4 or later, some versions of LLDB and GDB can't launch programs, because the CPU has the SME extension but not SVE. To hide SME from the VM, add `arm64.nosme` to the kernel command line. On Ubuntu, add it to `GRUB_CMDLINE_LINUX_DEFAULT` in `/etc/default/grub`, then run `sudo update-grub` and restart.
 

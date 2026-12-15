@@ -38,6 +38,7 @@ import {
     packageExtension,
     withTemporaryDirectory,
 } from "./lib/utilities";
+import { CaptureError } from "./media/errors";
 import { checkDebugger, checkPrerequisites, findExecutable } from "./media/preflight";
 import {
     Projects,
@@ -210,6 +211,11 @@ async function captureScenario(
         await log(`  Saved ${output} (${(size / 1024).toFixed(0)} KB) in ${seconds}s.`);
         return true;
     } catch (error) {
+        if (error instanceof CaptureError) {
+            // The computer can't capture anything, so stop rather than try every scenario.
+            await log(`  Failed: ${error.message}`);
+            throw error;
+        }
         await log(`  Failed: ${error instanceof Error ? error.stack : error}`);
         await vscode?.page.screenshot({ path: screenshot }).catch(() => {});
         await log(`  Saved a screenshot of the window to ${screenshot}.`);
@@ -253,6 +259,19 @@ function preventSleep() {
 }
 
 main(async () => {
+    try {
+        await capture();
+    } catch (error) {
+        if (error instanceof CaptureError) {
+            // The message explains the problem, so a stack trace would only get in the way.
+            console.error(`\n${error.message}`);
+            process.exit(1);
+        }
+        throw error;
+    }
+});
+
+async function capture() {
     preventSleep();
     const options = parseOptions(process.argv.slice(2));
     const selected = selectScenarios(options.only);
@@ -343,6 +362,6 @@ main(async () => {
     });
 
     if (failures.length > 0) {
-        throw new Error(`Failed to capture: ${failures.join(", ")}. See ${logFile}.`);
+        throw new CaptureError(`Failed to capture: ${failures.join(", ")}. See ${logFile}.`);
     }
-});
+}

@@ -20,6 +20,7 @@ import { access, readFile, readdir, stat } from "fs/promises";
 import * as path from "path";
 import { promisify } from "util";
 
+import { CaptureError } from "./errors";
 import { SOURCE_DIR } from "./projects";
 import { Scenario } from "./scenarios/scenario";
 
@@ -112,7 +113,7 @@ export async function checkPrerequisites(scenarios: Scenario[]): Promise<string[
     }
 
     if (problems.length > 0) {
-        throw new Error(
+        throw new CaptureError(
             "Can't start the capture:\n" + problems.map(problem => `- ${problem}`).join("\n")
         );
     }

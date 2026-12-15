@@ -20,6 +20,7 @@ import * as path from "path";
 import { ElectronApplication, Page, _electron as electron } from "playwright-core";
 
 import { exec } from "../lib/utilities";
+import { CaptureError } from "./errors";
 import { pointerScript } from "./pointer";
 
 /**
@@ -137,6 +138,41 @@ export interface LaunchOptions {
     log: (message: string) => void;
 }
 
+/**
+ * Fails unless the display that VS Code's window is on has room for the window at the capture
+ * size, including its title bar and frame. Otherwise the window manager shrinks the window, and
+ * every capture fails. Electron measures the display in the same units as the window's size,
+ * after any display scaling, and leaves out the parts that panels and docks use.
+ */
+async function checkDisplayFits(app: ElectronApplication): Promise<void> {
+    const { workArea, scaleFactor, needed } = await app.evaluate(
+        ({ BrowserWindow, screen }, size) => {
+            const window = BrowserWindow.getAllWindows()[0];
+            const display = screen.getDisplayMatching(window.getBounds());
+            const [outerWidth, outerHeight] = window.getSize();
+            const [contentWidth, contentHeight] = window.getContentSize();
+            return {
+                workArea: display.workArea,
+                scaleFactor: display.scaleFactor,
+                needed: {
+                    width: size.width + outerWidth - contentWidth,
+                    height: size.height + outerHeight - contentHeight,
+                },
+            };
+        },
+        WINDOW_SIZE
+    );
+    if (needed.width > workArea.width || needed.height > workArea.height) {
+        const scale = scaleFactor !== 1 ? ` at ${Math.round(scaleFactor * 100)}% scaling` : "";
+        throw new CaptureError(
+            `The display has room for a ${workArea.width}×${workArea.height} window${scale}, ` +
+                `but the capture window needs ${needed.width}×${needed.height}, including its ` +
+                "title bar and frame. Use a higher resolution or less display scaling, or give " +
+                "the VM's window more room."
+        );
+    }
+}
+
 /** How many times to set the window's size if something, such as the window manager, changes it. */
 const RESIZE_ATTEMPTS = 3;
 
@@ -207,6 +243,7 @@ export async function launchVSCode(options: LaunchOptions): Promise<CaptureWindo
                 );
             }
         };
+        await checkDisplayFits(app);
         for (let attempt = 1; ; attempt++) {
             await app.evaluate(({ BrowserWindow }, size) => {
                 const window = BrowserWindow.getAllWindows()[0];
