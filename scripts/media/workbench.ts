@@ -276,6 +276,15 @@ export class Workbench {
         }
     }
 
+    /** Collapses a tree item, optionally in a particular view, if it's expanded. */
+    async collapseTreeItem(name: string, view?: string, timeout = SWIFT_TIMEOUT): Promise<void> {
+        const item = this.treeItem(name, view).first();
+        await item.waitFor({ state: "visible", timeout });
+        if ((await item.getAttribute("aria-expanded")) === "true") {
+            await this.click(item);
+        }
+    }
+
     /** Expands the view, such as "Swift Project", whose title starts with the given words. */
     async expandView(title: string, timeout = SWIFT_TIMEOUT): Promise<void> {
         await this.setViewExpanded(title, true, timeout);
