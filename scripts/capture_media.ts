@@ -38,7 +38,7 @@ import {
     packageExtension,
     withTemporaryDirectory,
 } from "./lib/utilities";
-import { CaptureError } from "./media/errors";
+import { CaptureError, wrapForTerminal } from "./media/errors";
 import { checkDebugger, checkPrerequisites, findExecutable } from "./media/preflight";
 import {
     Projects,
@@ -264,7 +264,7 @@ main(async () => {
     } catch (error) {
         if (error instanceof CaptureError) {
             // The message explains the problem, so a stack trace would only get in the way.
-            console.error(`\n${error.message}`);
+            console.error(wrapForTerminal(error.message));
             process.exit(1);
         }
         throw error;
