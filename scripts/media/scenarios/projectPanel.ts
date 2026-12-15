@@ -15,8 +15,8 @@ import { captureScreenshot } from "../capture";
 import { Scenario } from "./scenario";
 
 /**
- * The Swift Project view for Vapor, with its dependencies and their versions expanded. Vapor has
- * enough dependencies to fill the view, so its targets aren't expanded too.
+ * The Swift Project view for Vapor, with its targets and tasks expanded. Vapor has about 20 direct
+ * dependencies, enough to fill the view on their own, so the Dependencies section stays collapsed.
  */
 export const projectPanel: Scenario = {
     name: "projectPanel",
@@ -29,10 +29,12 @@ export const projectPanel: Scenario = {
         await workbench.collapseView("Outline");
         await workbench.collapseView("Timeline");
         await workbench.expandView("Swift Project");
-        await workbench.expandTreeItem("Dependencies", "Swift Project");
-        // Dependencies are labeled "Package <identity>" for screen readers.
+        await workbench.expandTreeItem("Targets", "Swift Project");
+        await workbench.expandTreeItem("Tasks", "Swift Project");
+        // Wait for a target and a task, so that both sections have loaded.
+        await workbench.treeItem("Vapor", "Swift Project").first().waitFor({ state: "visible" });
         await workbench
-            .treeItem("Package swift-nio", "Swift Project")
+            .treeItem("Build All", "Swift Project")
             .first()
             .waitFor({ state: "visible" });
         await workbench.waitForIdle();
