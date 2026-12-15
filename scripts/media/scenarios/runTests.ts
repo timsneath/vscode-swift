@@ -18,7 +18,7 @@ import { Scenario } from "./scenario";
 const VAPOR_TEST_TIMEOUT = 15 * 60_000;
 
 /** How long the recording ends on the results and the Test Coverage view, in milliseconds. */
-const COVERAGE_HOLD = 5000;
+const COVERAGE_HOLD = 3500;
 
 /** How many times as fast as it happened the test run plays back in the recording. */
 const TEST_RUN_SPEED = 11;
