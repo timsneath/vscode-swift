@@ -21,8 +21,6 @@ export interface ScenarioContext {
     workbench: Workbench;
     /** The file to write the capture to. */
     output: string;
-    /** A folder, ignored by git, for extra files that help review a capture. */
-    reviewDir: string;
     /**
      * Returns the path for a project that the scenario makes in SOURCE_DIR, which is removed
      * once VS Code has closed.

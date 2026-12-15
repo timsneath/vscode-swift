@@ -28,13 +28,13 @@ export const debugExecutable: Scenario = {
     project: "hello-world",
     debuggedProduct: "hello_world",
     sidebarWidth: 379,
-    async run({ page, workbench, output, reviewDir }) {
+    async run({ page, workbench, output }) {
         await workbench.openFile("Sources/hello_world/hello_world.swift");
         await workbench.waitForIdle();
         await workbench.clearNotifications();
         await workbench.parkPointer();
 
-        await captureRecording(page, output, reviewDir, async () => {
+        await captureRecording(page, output, async () => {
             await page.waitForTimeout(800);
             // Click in the margin to the left of the line number to add a breakpoint.
             const lineNumber = page

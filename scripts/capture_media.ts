@@ -205,7 +205,6 @@ async function captureScenario(
             page,
             workbench,
             output,
-            reviewDir: scratchDir,
             newSourceFolder: async name => {
                 const folder = await newSourceFolder(name);
                 scenarioFolders.push(folder);
@@ -390,10 +389,7 @@ async function capture() {
     if (failures.length > 0) {
         throw new CaptureError(`Failed to capture: ${failures.join(", ")}. See ${logFile}.`);
     }
-    console.log(
-        "\nReview the changes with git status, and the frames saved from each recording in " +
-            ".media-capture."
-    );
+    console.log("\nReview the changes with git status.");
 }
 
 /** Returns a table of what the run saved, with how big each file is and how long it took. */

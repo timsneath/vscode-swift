@@ -27,14 +27,14 @@ export const runExecutable: Scenario = {
     project: "hello-world",
     debuggedProduct: "hello_world",
     sidebarWidth: 379,
-    async run({ page, workbench, output, reviewDir }) {
+    async run({ page, workbench, output }) {
         await workbench.openFile("Sources/hello_world/hello_world.swift");
         await workbench.waitForIdle();
         await workbench.clearNotifications();
         await workbench.parkPointer();
 
         // The pauses follow the original recording's pacing, which gives time to read each step.
-        await captureRecording(page, output, reviewDir, async () => {
+        await captureRecording(page, output, async () => {
             await page.waitForTimeout(2000);
             await workbench.clickCodeLens("Run hello_world");
             const firstRun = await waitForProgramToExit(page);

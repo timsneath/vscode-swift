@@ -13,7 +13,6 @@
 //===----------------------------------------------------------------------===//
 import { writeFile } from "fs/promises";
 import { GIFEncoder, Palette, applyPalette, quantize } from "gifenc";
-import * as path from "path";
 import { Page } from "playwright-core";
 import { PNG } from "pngjs";
 
@@ -21,9 +20,6 @@ import { WINDOW_SIZE } from "./vscode";
 
 /** The highest frame rate kept in recordings. Faster frames are merged into their neighbors. */
 const MAX_FRAMES_PER_SECOND = 15;
-
-/** How many frames of each recording to save as PNGs for reviewing it. */
-const REVIEW_FRAME_COUNT = 6;
 
 /** How long the last frame of a recording is shown before the GIF loops. */
 const FINAL_FRAME_DURATION_MS = 2500;
@@ -85,14 +81,10 @@ async function setPointerVisible(page: Page, visible: boolean): Promise<void> {
  *
  * Frames come from Chromium's screencast, which only sends a frame when the window changes, so
  * each frame is shown for as long as the window looked like that, up to MAX_FRAME_DURATION_MS.
- *
- * A few evenly spaced frames, always including the last, are also saved as PNGs in reviewDir,
- * because image viewers often only show the first frame of a GIF.
  */
 export async function captureRecording(
     page: Page,
     file: string,
-    reviewDir: string,
     action: (recording: Recording) => Promise<void>
 ): Promise<void> {
     const frames: Frame[] = [];
@@ -134,7 +126,6 @@ export async function captureRecording(
     }
     const kept = limitFrameRate(toPlaybackTimes(frames, fastForwards));
     await writeFile(file, encodeGif(kept, finalFrameDuration));
-    await saveReviewFrames(kept, path.join(reviewDir, path.basename(file, ".gif")));
 }
 
 /**
@@ -156,15 +147,6 @@ function toPlaybackTimes(frames: Frame[], fastForwards: FastForward[]): Frame[] 
         }
         return { png: frame.png, timestamp: playback };
     });
-}
-
-/** Saves evenly spaced frames as <prefix>-frame-<n>.png, ending with the last frame. */
-async function saveReviewFrames(frames: Frame[], prefix: string): Promise<void> {
-    const count = Math.min(REVIEW_FRAME_COUNT, frames.length);
-    for (let n = 1; n <= count; n++) {
-        const index = Math.round((n / count) * (frames.length - 1));
-        await writeFile(`${prefix}-frame-${n}.png`, frames[index].png);
-    }
 }
 
 /** Drops frames that arrive faster than MAX_FRAMES_PER_SECOND, always keeping the last frame. */

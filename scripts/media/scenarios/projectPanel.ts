@@ -24,7 +24,7 @@ export const projectPanel: Scenario = {
     asset: "assets/readme/projectPanel.gif",
     project: "vapor",
     sidebarWidth: 340,
-    async run({ page, workbench, output, reviewDir }) {
+    async run({ page, workbench, output }) {
         await workbench.openFile("Sources/Vapor/Application.swift");
         await workbench.collapseView("vapor");
         await workbench.collapseView("Outline");
@@ -41,7 +41,7 @@ export const projectPanel: Scenario = {
         await workbench.focusEditor();
         await workbench.parkPointer();
 
-        await captureRecording(page, output, reviewDir, async () => {
+        await captureRecording(page, output, async () => {
             await page.waitForTimeout(800);
             await workbench.expandTreeItem("Dependencies", "Swift Project");
             // Dependencies are labeled "Package <identity>" for screen readers.

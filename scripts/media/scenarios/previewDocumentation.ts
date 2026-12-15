@@ -32,13 +32,13 @@ export const previewDocumentation: Scenario = {
     // article and its preview. Zooming out shows about as much, and keeps text sharp.
     settings: { "window.zoomLevel": -1.5 },
     sidebarWidth: 226,
-    async run({ page, workbench, output, reviewDir }) {
+    async run({ page, workbench, output }) {
         await workbench.openFile("Sources/SlothCreator/SlothCreator.docc/GettingStarted.md");
         await workbench.waitForIdle();
         await workbench.clearNotifications();
         await workbench.parkPointer();
 
-        await captureRecording(page, output, reviewDir, async () => {
+        await captureRecording(page, output, async () => {
             await page.waitForTimeout(800);
             await workbench.clickEditorAction("Preview Documentation");
             await page

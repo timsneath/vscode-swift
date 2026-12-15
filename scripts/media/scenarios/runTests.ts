@@ -36,13 +36,13 @@ export const runTests: Scenario = {
     asset: "assets/walkthrough/images/runTests.gif",
     project: "vapor",
     sidebarWidth: 235,
-    async run({ page, workbench, output, reviewDir }) {
+    async run({ page, workbench, output }) {
         await workbench.openFile("Tests/VaporTests/ApplicationTests.swift");
         await workbench.waitForIdle();
         await workbench.clearNotifications();
         await workbench.parkPointer();
 
-        await captureRecording(page, output, reviewDir, async recording => {
+        await captureRecording(page, output, async recording => {
             await page.waitForTimeout(800);
             await workbench.showViewContainer("Testing");
             await workbench.expandTreeItem("VaporTests");

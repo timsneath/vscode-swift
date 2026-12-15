@@ -43,7 +43,7 @@ These environment variables change what the script uses:
 
 ## Reviewing captures
 
-Captures overwrite the files in `assets/`, so `git status` shows what changed. GIFs often show only their first frame in image viewers, so the script also saves a few frames from each recording as PNGs in `.media-capture/`, ending with the last frame.
+Captures overwrite the files in `assets/`, so `git status` shows what changed.
 
 To compare a capture with the committed version, VS Code's diff editor shows images side by side and plays GIFs:
 
@@ -59,7 +59,7 @@ Some differences between runs are expected: process IDs, test durations, timesta
 | Folder | What's in it |
 |---|---|
 | `~/swift` | The projects that scenarios open, so that their paths look like the ones people have. The script creates the folder if it's missing, and removes the projects it made when it finishes. It also removes them if you stop it with Ctrl+C. It never removes anything it didn't make, so it won't start if the folder has something in it. |
-| `.media-capture/` | `capture.log`, VS Code's logs for each scenario in `logs-<scenario>`, review frames, and a screenshot of the window in `failure-<scenario>.png` for each scenario that failed. git ignores it. |
+| `.media-capture/` | `capture.log`, VS Code's logs for each scenario in `logs-<scenario>`, and a screenshot of the window in `failure-<scenario>.png` for each scenario that failed. git ignores it. |
 | `.vscode-test/` | Downloaded copies of VS Code, the LLDB DAP extension in `capture-extensions`, and the Vapor clone and SlothCreator download in `capture-projects`. These are kept between runs to save time, and are safe to delete. |
 | `/tmp/vscode-swift-media-*` | VS Code's user data for each scenario, deleted at the end of the run. |
 
