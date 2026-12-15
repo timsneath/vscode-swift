@@ -57,6 +57,12 @@ export interface Recording {
      * recording by the given factor.
      */
     fastForward<T>(action: () => Promise<T>, speed?: number): Promise<T>;
+
+    /**
+     * Sets how long the last frame is shown before the GIF loops, in milliseconds, for
+     * recordings that end on something worth reading. Defaults to FINAL_FRAME_DURATION_MS.
+     */
+    holdLastFrame(duration: number): void;
 }
 
 /** Saves a PNG screenshot of the whole window, at its size in CSS pixels, without the pointer. */
@@ -91,6 +97,7 @@ export async function captureRecording(
 ): Promise<void> {
     const frames: Frame[] = [];
     const fastForwards: FastForward[] = [];
+    let finalFrameDuration = FINAL_FRAME_DURATION_MS;
     const session = await page.context().newCDPSession(page);
     session.on("Page.screencastFrame", event => {
         frames.push({
@@ -115,6 +122,9 @@ export async function captureRecording(
                 fastForwards.push({ start, end: Date.now() / 1000, speed });
             }
         },
+        holdLastFrame(duration) {
+            finalFrameDuration = duration;
+        },
     };
     try {
         await action(recording);
@@ -123,7 +133,7 @@ export async function captureRecording(
         await session.detach();
     }
     const kept = limitFrameRate(toPlaybackTimes(frames, fastForwards));
-    await writeFile(file, encodeGif(kept));
+    await writeFile(file, encodeGif(kept, finalFrameDuration));
     await saveReviewFrames(kept, path.join(reviewDir, path.basename(file, ".gif")));
 }
 
@@ -176,7 +186,7 @@ function limitFrameRate(frames: Frame[]): Frame[] {
     return kept;
 }
 
-function encodeGif(frames: Frame[]): Buffer {
+function encodeGif(frames: Frame[], finalFrameDuration: number): Buffer {
     if (frames.length === 0) {
         throw new Error("The recording didn't capture any frames.");
     }
@@ -193,7 +203,7 @@ function encodeGif(frames: Frame[]): Buffer {
         const next = frames[index + 1];
         const delay = next
             ? Math.max(20, Math.round((next.timestamp - frame.timestamp) * 1000))
-            : FINAL_FRAME_DURATION_MS;
+            : finalFrameDuration;
         if (previous === undefined || previous.length !== current.length) {
             gif.writeFrame(current, image.width, image.height, { palette, delay });
         } else {

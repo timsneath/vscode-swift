@@ -17,6 +17,9 @@ import { Scenario } from "./scenario";
 /** How long Vapor's tests can take to run with code coverage. */
 const VAPOR_TEST_TIMEOUT = 15 * 60_000;
 
+/** How long the recording ends on the results and the Test Coverage view, in milliseconds. */
+const COVERAGE_HOLD = 5000;
+
 /** How many times as fast as it happened the test run plays back in the recording. */
 const TEST_RUN_SPEED = 11;
 
@@ -68,6 +71,7 @@ export const runTests: Scenario = {
                 await workbench.waitForIdle(VAPOR_TEST_TIMEOUT);
             }, TEST_RUN_SPEED);
             await page.waitForTimeout(2000);
+            recording.holdLastFrame(COVERAGE_HOLD);
         });
     },
 };
