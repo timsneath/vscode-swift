@@ -27,7 +27,7 @@ import { pointerScript } from "./pointer";
  * with this version, so update them together. Override it with the VSCODE_VERSION environment
  * variable, or use an existing installation with VSCODE_EXECUTABLE_PATH.
  */
-const DEFAULT_VSCODE_VERSION = "1.150.0";
+const DEFAULT_VSCODE_VERSION = "1.151.0";
 
 /**
  * The size of the VS Code window contents in CSS pixels. This matches the recordings that the
