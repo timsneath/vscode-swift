@@ -138,18 +138,29 @@ interface CaptureEnvironment {
     tempDir: string;
     /** The folder, ignored by git, for logs and files for reviewing captures. */
     scratchDir: string;
+    /** Reports progress, in the terminal and the log file. */
     log: (message: string) => Promise<void>;
+    /** Records details, such as VS Code's output, in the log file only. */
+    detail: (message: string) => Promise<void>;
     /** The debugger check for each project folder, so that it only runs once per project. */
     debuggerChecks: Map<string, Promise<void>>;
 }
 
-/** Captures one scenario in its own VS Code window, returning whether it succeeded. */
+/** What a scenario saved. */
+interface Capture {
+    /** The file, relative to the repository root. */
+    file: string;
+    bytes: number;
+    seconds: number;
+}
+
+/** Captures one scenario in its own VS Code window, returning what it saved if it succeeded. */
 async function captureScenario(
     scenario: Scenario,
     environment: CaptureEnvironment
-): Promise<boolean> {
-    const { executable, extensionsDir, projects, tempDir, scratchDir, log, debuggerChecks } =
-        environment;
+): Promise<Capture | undefined> {
+    const { executable, extensionsDir, projects, tempDir, scratchDir, log, detail } = environment;
+    const { debuggerChecks } = environment;
     const output = path.join(getRootDirectory(), scenario.asset);
     await mkdir(path.dirname(output), { recursive: true });
     const userDataDir = path.join(tempDir, `user-data-${scenario.name}`);
@@ -178,12 +189,12 @@ async function captureScenario(
             userDataDir,
             workspace,
             settings: scenario.settings,
-            log: message => void log(message),
+            log: message => void detail(message),
         });
         const { page } = vscode;
         page.on("console", message => {
             if (message.type() === "error") {
-                void log(`  [console] ${message.text()}`);
+                void detail(`  [console] ${message.text()}`);
             }
         });
         const workbench = new Workbench(page);
@@ -206,10 +217,13 @@ async function captureScenario(
         if (output.endsWith(".png")) {
             await optimizePng(output, log);
         }
-        const { size } = await stat(output);
-        const seconds = ((Date.now() - started) / 1000).toFixed(0);
-        await log(`  Saved ${output} (${(size / 1024).toFixed(0)} KB) in ${seconds}s.`);
-        return true;
+        const capture: Capture = {
+            file: path.relative(getRootDirectory(), output),
+            bytes: (await stat(output)).size,
+            seconds: Math.round((Date.now() - started) / 1000),
+        };
+        await log(`  Saved ${capture.file} (${formatSize(capture.bytes)}) in ${capture.seconds}s.`);
+        return capture;
     } catch (error) {
         if (error instanceof CaptureError) {
             // The computer can't capture anything, so stop rather than try every scenario.
@@ -219,7 +233,7 @@ async function captureScenario(
         await log(`  Failed: ${error instanceof Error ? error.stack : error}`);
         await vscode?.page.screenshot({ path: screenshot }).catch(() => {});
         await log(`  Saved a screenshot of the window to ${screenshot}.`);
-        return false;
+        return undefined;
     } finally {
         await vscode?.app.close().catch(() => {});
         for (const folder of scenarioFolders) {
@@ -229,7 +243,7 @@ async function captureScenario(
         const logsDir = path.join(scratchDir, `logs-${scenario.name}`);
         await rm(logsDir, { force: true, recursive: true });
         await cp(path.join(userDataDir, "logs"), logsDir, { recursive: true }).catch(() => {});
-        await log(`  Saved VS Code's logs to ${logsDir}.`);
+        await detail(`  Saved VS Code's logs to ${logsDir}.`);
     }
 }
 
@@ -279,15 +293,20 @@ async function capture() {
     await mkdir(scratchDir, { recursive: true });
     const logFile = path.join(scratchDir, "capture.log");
     await rm(logFile, { force: true });
-    const log = async (message: string) => {
-        console.log(message);
+    const detail = async (message: string) => {
         await appendFile(logFile, `[${new Date().toISOString()}] ${message}\n`);
     };
+    const log = async (message: string) => {
+        console.log(message);
+        await detail(message);
+    };
+    const started = Date.now();
 
     for (const warning of await checkPrerequisites(selected)) {
         await log(`Warning: ${warning}`);
     }
 
+    const captures: Capture[] = [];
     const failures: string[] = [];
     await withTemporaryDirectory(temporaryDirectoryPrefix(), async tempDir => {
         const executable = await resolveVSCodeExecutable();
@@ -322,6 +341,7 @@ async function capture() {
             tempDir,
             scratchDir,
             log,
+            detail,
             debuggerChecks: new Map(),
         };
         // checkPrerequisites made sure that the folder is empty or missing. Only remove it at the
@@ -346,7 +366,10 @@ async function capture() {
         process.once("SIGTERM", interrupted);
         try {
             for (const scenario of selected) {
-                if (!(await captureScenario(scenario, environment))) {
+                const capture = await captureScenario(scenario, environment);
+                if (capture !== undefined) {
+                    captures.push(capture);
+                } else {
                     failures.push(scenario.name);
                 }
             }
@@ -361,7 +384,36 @@ async function capture() {
         }
     });
 
+    if (captures.length > 0) {
+        console.log(summarize(captures, Date.now() - started));
+    }
     if (failures.length > 0) {
         throw new CaptureError(`Failed to capture: ${failures.join(", ")}. See ${logFile}.`);
     }
+    console.log(
+        "\nReview the changes with git status, and the frames saved from each recording in " +
+            ".media-capture."
+    );
+}
+
+/** Returns a table of what the run saved, with how big each file is and how long it took. */
+function summarize(captures: Capture[], milliseconds: number): string {
+    const count = captures.length === 1 ? "1 file" : `${captures.length} files`;
+    const width = Math.max(...captures.map(capture => capture.file.length));
+    const rows = captures.map(({ file, bytes, seconds }) => {
+        const size = formatSize(bytes).padStart(7);
+        return `  ${file.padEnd(width)}  ${size}  ${formatDuration(seconds * 1000).padStart(7)}`;
+    });
+    return [`\nCaptured ${count} in ${formatDuration(milliseconds)}:`, ...rows].join("\n");
+}
+
+function formatSize(bytes: number): string {
+    return bytes < 1024 * 1024
+        ? `${Math.round(bytes / 1024)} KB`
+        : `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+}
+
+function formatDuration(milliseconds: number): string {
+    const seconds = Math.round(milliseconds / 1000);
+    return seconds < 60 ? `${seconds}s` : `${Math.floor(seconds / 60)}m ${seconds % 60}s`;
 }
