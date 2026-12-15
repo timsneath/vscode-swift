@@ -17,12 +17,15 @@
 //
 // Usage: npm run capture-media -- [--only <name>[,<name>...]]
 //
+// See scripts/media/README.md for what it needs, the folders it uses, and troubleshooting.
+//
 // Captures replace the files in assets/, so that git shows how they've changed. Logs and files
 // for reviewing captures are saved to the .media-capture folder, which git ignores.
 //
 // Set VSCODE_SWIFT_VSIX to capture with an existing VSIX instead of building one, and
 // VSCODE_EXECUTABLE_PATH to use an existing installation of VS Code.
 import { execFile, spawn } from "child_process";
+import { rmSync, rmdirSync } from "fs";
 import { appendFile, cp, mkdir, readFile, rm, rmdir, stat } from "fs/promises";
 import * as path from "path";
 import { promisify } from "util";
@@ -35,7 +38,14 @@ import {
     packageExtension,
     withTemporaryDirectory,
 } from "./lib/utilities";
-import { Projects, SOURCE_DIR, newSourceFolder } from "./media/projects";
+import { checkDebugger, checkPrerequisites, findExecutable } from "./media/preflight";
+import {
+    Projects,
+    SOURCE_DIR,
+    newSourceFolder,
+    removeSourceFolder,
+    removeSourceFoldersSync,
+} from "./media/projects";
 import { scenarios } from "./media/scenarios";
 import { Scenario } from "./media/scenarios/scenario";
 import {
@@ -101,9 +111,9 @@ async function buildExtension(): Promise<string> {
 /** Returns where the swift command is found and its version, which the extension will also use. */
 async function describeSwift(): Promise<string> {
     const run = promisify(execFile);
-    const { stdout: location } = await run("which", ["swift"]);
+    const location = await findExecutable("swift");
     const { stdout: version } = await run("swift", ["--version"]);
-    return `${location.trim()} (${version.split("\n")[0].trim()})`;
+    return `${location} (${version.split("\n")[0].trim()})`;
 }
 
 /** Losslessly recompresses PNGs with oxipng if it's installed. */
@@ -128,6 +138,8 @@ interface CaptureEnvironment {
     /** The folder, ignored by git, for logs and files for reviewing captures. */
     scratchDir: string;
     log: (message: string) => Promise<void>;
+    /** The debugger check for each project folder, so that it only runs once per project. */
+    debuggerChecks: Map<string, Promise<void>>;
 }
 
 /** Captures one scenario in its own VS Code window, returning whether it succeeded. */
@@ -135,7 +147,8 @@ async function captureScenario(
     scenario: Scenario,
     environment: CaptureEnvironment
 ): Promise<boolean> {
-    const { executable, extensionsDir, projects, tempDir, scratchDir, log } = environment;
+    const { executable, extensionsDir, projects, tempDir, scratchDir, log, debuggerChecks } =
+        environment;
     const output = path.join(getRootDirectory(), scenario.asset);
     await mkdir(path.dirname(output), { recursive: true });
     const userDataDir = path.join(tempDir, `user-data-${scenario.name}`);
@@ -149,6 +162,15 @@ async function captureScenario(
         const workspace =
             scenario.project !== undefined ? await projects.folder(scenario.project) : undefined;
         await log(`  Workspace: ${workspace ?? "none"}`);
+        if (workspace !== undefined && scenario.debuggedProduct !== undefined) {
+            let check = debuggerChecks.get(workspace);
+            if (check === undefined) {
+                await log(`  Checking that LLDB can run ${scenario.debuggedProduct}...`);
+                check = checkDebugger(workspace, scenario.debuggedProduct);
+                debuggerChecks.set(workspace, check);
+            }
+            await check;
+        }
         vscode = await launchVSCode({
             executable,
             extensionsDir,
@@ -195,7 +217,7 @@ async function captureScenario(
     } finally {
         await vscode?.app.close().catch(() => {});
         for (const folder of scenarioFolders) {
-            await rm(folder, { force: true, recursive: true });
+            await removeSourceFolder(folder);
         }
         // Keep VS Code's logs, which include the Swift extension's output, for review.
         const logsDir = path.join(scratchDir, `logs-${scenario.name}`);
@@ -243,6 +265,10 @@ main(async () => {
         await appendFile(logFile, `[${new Date().toISOString()}] ${message}\n`);
     };
 
+    for (const warning of await checkPrerequisites(selected)) {
+        await log(`Warning: ${warning}`);
+    }
+
     const failures: string[] = [];
     await withTemporaryDirectory(temporaryDirectoryPrefix(), async tempDir => {
         const executable = await resolveVSCodeExecutable();
@@ -277,9 +303,28 @@ main(async () => {
             tempDir,
             scratchDir,
             log,
+            debuggerChecks: new Map(),
         };
-        // Fails if the folder exists, so that the run never uses or removes someone's own folder.
-        await mkdir(SOURCE_DIR);
+        // checkPrerequisites made sure that the folder is empty or missing. Only remove it at the
+        // end if this run made it. mkdir returns undefined if the folder was already there.
+        const madeSourceDir = (await mkdir(SOURCE_DIR, { recursive: true })) !== undefined;
+        // An interrupted run skips the finally block below, so clean up here instead. Otherwise
+        // the next run would refuse to start until the projects left in SOURCE_DIR are removed.
+        const interrupted = (signal: NodeJS.Signals) => {
+            console.error(`\nStopped by ${signal}. Removing the projects made in ${SOURCE_DIR}.`);
+            removeSourceFoldersSync();
+            if (madeSourceDir) {
+                try {
+                    rmdirSync(SOURCE_DIR);
+                } catch {
+                    // Something else is in the folder, so leave it.
+                }
+            }
+            rmSync(tempDir, { force: true, recursive: true });
+            process.exit(130);
+        };
+        process.once("SIGINT", interrupted);
+        process.once("SIGTERM", interrupted);
         try {
             for (const scenario of selected) {
                 if (!(await captureScenario(scenario, environment))) {
@@ -287,9 +332,13 @@ main(async () => {
                 }
             }
         } finally {
+            process.off("SIGINT", interrupted);
+            process.off("SIGTERM", interrupted);
             await projects.remove();
-            // Fails if anything is left in the folder, rather than removing what isn't known.
-            await rmdir(SOURCE_DIR);
+            if (madeSourceDir) {
+                // Fails if anything is left in the folder, rather than removing what isn't known.
+                await rmdir(SOURCE_DIR);
+            }
         }
     });
 

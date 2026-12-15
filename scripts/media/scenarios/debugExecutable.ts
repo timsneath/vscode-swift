@@ -26,6 +26,7 @@ export const debugExecutable: Scenario = {
     name: "debugExecutable",
     asset: "assets/walkthrough/images/debugExecutable.gif",
     project: "hello-world",
+    debuggedProduct: "hello_world",
     sidebarWidth: 379,
     async run({ page, workbench, output, reviewDir }) {
         await workbench.openFile("Sources/hello_world/hello_world.swift");

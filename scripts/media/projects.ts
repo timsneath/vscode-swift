@@ -11,10 +11,13 @@
 // SPDX-License-Identifier: Apache-2.0
 //
 //===----------------------------------------------------------------------===//
+import { execFile } from "child_process";
 import { createHash } from "crypto";
+import { rmSync } from "fs";
 import { access, appendFile, mkdir, readFile, rm, writeFile } from "fs/promises";
 import * as os from "os";
 import * as path from "path";
+import { promisify } from "util";
 
 import { exec } from "../lib/utilities";
 
@@ -51,9 +54,13 @@ const SLOTH_CREATOR = {
  */
 export const SOURCE_DIR = path.join(os.homedir(), "swift");
 
+/** The folders in SOURCE_DIR that this run made, and hasn't removed yet. */
+const sourceFolders = new Set<string>();
+
 /**
  * Returns the path for a new project in SOURCE_DIR, failing if something is already there so
- * that a capture run never changes or removes a folder it didn't make.
+ * that a capture run never changes or removes a folder it didn't make. The folder is removed by
+ * removeSourceFolder, or by removeSourceFoldersSync if the run is interrupted.
  */
 export async function newSourceFolder(name: string): Promise<string> {
     const folder = path.join(SOURCE_DIR, name);
@@ -62,7 +69,25 @@ export async function newSourceFolder(name: string): Promise<string> {
             `${folder} already exists. Move it, or remove it if an earlier capture run left it behind.`
         );
     }
+    sourceFolders.add(folder);
     return folder;
+}
+
+/** Removes a folder that newSourceFolder returned. */
+export async function removeSourceFolder(folder: string): Promise<void> {
+    await rm(folder, { force: true, recursive: true });
+    sourceFolders.delete(folder);
+}
+
+/**
+ * Removes every folder that newSourceFolder returned and that hasn't been removed yet. It's
+ * synchronous so that it can run when the process is interrupted, such as with Ctrl+C.
+ */
+export function removeSourceFoldersSync(): void {
+    for (const folder of sourceFolders) {
+        rmSync(folder, { force: true, recursive: true });
+    }
+    sourceFolders.clear();
 }
 
 /**
@@ -96,7 +121,7 @@ export class Projects {
     /** Removes the projects made in SOURCE_DIR for this run. */
     async remove() {
         for (const folder of this.created) {
-            await rm(folder, { force: true, recursive: true });
+            await removeSourceFolder(folder);
         }
     }
 
@@ -181,9 +206,42 @@ export class Projects {
                 folder,
             ]);
         } else {
-            // Remove anything a previous capture added, such as .vscode, but keep the build.
-            await exec("git", ["-C", folder, "reset", "--hard", "--quiet"]);
-            await exec("git", ["-C", folder, "clean", "-fdx", "--quiet", "-e", ".build"]);
+            try {
+                // Remove anything a previous capture added, such as .vscode, but keep the build.
+                await exec("git", ["-C", folder, "reset", "--hard", "--quiet"]);
+                await exec("git", ["-C", folder, "clean", "-fdx", "--quiet", "-e", ".build"]);
+                // The clone is kept between runs, so it's from an earlier VAPOR_VERSION if that
+                // has changed since. The build is kept too, and rebuilt because of the marker.
+                if (!(await isCheckoutOfTag(folder, VAPOR_VERSION))) {
+                    await this.log(`Updating the Vapor clone to ${VAPOR_VERSION}...`);
+                    await exec("git", [
+                        "-C",
+                        folder,
+                        "fetch",
+                        "--quiet",
+                        "--depth",
+                        "1",
+                        "origin",
+                        "tag",
+                        VAPOR_VERSION,
+                    ]);
+                    await exec("git", [
+                        "-C",
+                        folder,
+                        "checkout",
+                        "--quiet",
+                        "--detach",
+                        VAPOR_VERSION,
+                    ]);
+                }
+            } catch (error) {
+                throw new Error(
+                    `Couldn't prepare the Vapor clone in ${folder}: ${error}. Remove the ` +
+                        "folder, and the next run will clone and build Vapor again, which " +
+                        "takes several minutes.",
+                    { cause: error }
+                );
+            }
         }
         if (!(await exists(marker))) {
             await this.log(`Building and testing Vapor ${VAPOR_VERSION} with code coverage...`);
@@ -225,6 +283,20 @@ function checkSlothCreator(data: Buffer, source: string) {
             `${source} has the SHA-256 checksum ${sha256}, not ${SLOTH_CREATOR.sha256}. ` +
                 "If Apple has republished the sample, update SLOTH_CREATOR in projects.ts."
         );
+    }
+}
+
+/** Returns whether the git repository in the folder has the given tag checked out. */
+async function isCheckoutOfTag(folder: string, tag: string): Promise<boolean> {
+    const run = promisify(execFile);
+    try {
+        const [head, tagged] = await Promise.all([
+            run("git", ["-C", folder, "rev-parse", "HEAD"]),
+            run("git", ["-C", folder, "rev-parse", `refs/tags/${tag}^{commit}`]),
+        ]);
+        return head.stdout.trim() === tagged.stdout.trim();
+    } catch {
+        return false;
     }
 }
 

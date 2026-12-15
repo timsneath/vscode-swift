@@ -44,5 +44,11 @@ export interface Scenario {
     sidebarWidth?: number;
     /** Settings to add to the ones every capture uses. */
     settings?: Record<string, unknown>;
+    /**
+     * The executable product of the project that the scenario runs with the debugger. Before the
+     * scenario starts, the run checks that LLDB can launch it, because when LLDB can't, VS Code
+     * only shows a dialog partway through the recording.
+     */
+    debuggedProduct?: string;
     run(context: ScenarioContext): Promise<void>;
 }
