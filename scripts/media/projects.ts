@@ -17,8 +17,7 @@ import { access, appendFile, mkdir, readFile, rm, rmdir, writeFile } from "fs/pr
 import * as os from "os";
 import * as path from "path";
 
-import { exec } from "../lib/utilities";
-import { runForOutput } from "./commands";
+import { runForOutput, runShowingOutput } from "./commands";
 
 /** The projects that scenarios can open. */
 export type ProjectName = "hello-world" | "SlothCreator" | "vapor";
@@ -161,10 +160,14 @@ export class Projects {
     private async prepareHelloWorld(): Promise<string> {
         const folder = await this.sourceFolders.reserve("hello-world");
         await mkdir(folder);
-        await exec("swift", ["package", "init", "--type", "executable", "--name", "hello-world"], {
-            cwd: folder,
-        });
-        await exec("swift", ["build", "--package-path", folder]);
+        await runShowingOutput(
+            "swift",
+            ["package", "init", "--type", "executable", "--name", "hello-world"],
+            {
+                cwd: folder,
+            }
+        );
+        await runShowingOutput("swift", ["build", "--package-path", folder]);
         return folder;
     }
 
@@ -191,14 +194,14 @@ export class Projects {
         }
         const folder = await this.sourceFolders.reserve("SlothCreator");
         await mkdir(folder);
-        await exec("unzip", ["-q", archive, "-d", folder]);
+        await runShowingOutput("unzip", ["-q", archive, "-d", folder]);
         // The sample's .gitignore is for Xcode, so source control would count every file that
         // SwiftPM builds as a change. Excluding them here leaves the sample's own files as they are.
         await appendFile(path.join(folder, ".git", "info", "exclude"), "/.build/\n");
         if (process.platform !== "darwin") {
             await skipSwiftUISources(folder);
         }
-        await exec("swift", ["build", "--package-path", folder]);
+        await runShowingOutput("swift", ["build", "--package-path", folder]);
         return folder;
     }
 
@@ -211,7 +214,7 @@ export class Projects {
         const marker = path.join(folder, ".build", `capture-warmed-${VAPOR_VERSION}`);
         if (!(await exists(path.join(folder, ".git")))) {
             await mkdir(this.cacheDir, { recursive: true });
-            await exec("git", [
+            await runShowingOutput("git", [
                 "clone",
                 "--depth",
                 "1",
@@ -223,13 +226,21 @@ export class Projects {
         } else {
             try {
                 // Remove anything a previous capture added, such as .vscode, but keep the build.
-                await exec("git", ["-C", folder, "reset", "--hard", "--quiet"]);
-                await exec("git", ["-C", folder, "clean", "-fdx", "--quiet", "-e", ".build"]);
+                await runShowingOutput("git", ["-C", folder, "reset", "--hard", "--quiet"]);
+                await runShowingOutput("git", [
+                    "-C",
+                    folder,
+                    "clean",
+                    "-fdx",
+                    "--quiet",
+                    "-e",
+                    ".build",
+                ]);
                 // The clone is kept between runs, so it's from an earlier VAPOR_VERSION if that
                 // has changed since. The build is kept too, and rebuilt because of the marker.
                 if (!(await isCheckoutOfTag(folder, VAPOR_VERSION))) {
                     await this.print(`Updating the Vapor clone to ${VAPOR_VERSION}...`);
-                    await exec("git", [
+                    await runShowingOutput("git", [
                         "-C",
                         folder,
                         "fetch",
@@ -240,7 +251,7 @@ export class Projects {
                         "tag",
                         VAPOR_VERSION,
                     ]);
-                    await exec("git", [
+                    await runShowingOutput("git", [
                         "-C",
                         folder,
                         "checkout",
@@ -263,7 +274,12 @@ export class Projects {
             // Run the tests once with coverage, which is how the extension builds them for a
             // coverage run, so the recorded run can reuse this build. If a test fails here, it
             // would fail in the recording too, so stop.
-            await exec("swift", ["test", "--enable-code-coverage", "--package-path", folder]);
+            await runShowingOutput("swift", [
+                "test",
+                "--enable-code-coverage",
+                "--package-path",
+                folder,
+            ]);
             await writeFile(marker, "");
         }
         return folder;
@@ -281,7 +297,7 @@ async function skipSwiftUISources(folder: string) {
         const contents = await readFile(file, "utf8");
         await writeFile(file, `#if canImport(SwiftUI)\n${contents}\n#endif\n`);
     }
-    await exec("git", [
+    await runShowingOutput("git", [
         "-C",
         folder,
         "update-index",

@@ -12,13 +12,60 @@
 //
 //===----------------------------------------------------------------------===//
 // Finds and runs the external commands that a capture run uses.
-import { ExecFileOptions, execFile } from "child_process";
+import { ExecFileOptions, SpawnOptions, execFile, spawn } from "child_process";
 import { constants } from "fs";
 import { access, stat } from "fs/promises";
 import * as path from "path";
 import { promisify } from "util";
 
 const execFileAsync = promisify(execFile);
+
+/** How many lines of a failed command's output to include in its error. */
+const FAILURE_OUTPUT_LINES = 30;
+
+/** How much of a command's output to keep for its error, which is plenty for those lines. */
+const KEPT_OUTPUT_LENGTH = 64 * 1024;
+
+/**
+ * Runs a command, showing its output in the terminal as it runs, such as for a long build. If it
+ * fails, the error names the command and includes the end of its output, so that the log file
+ * explains the failure without the terminal's scrollback.
+ */
+export async function runShowingOutput(
+    command: string,
+    args: string[],
+    options: SpawnOptions = {}
+): Promise<void> {
+    const commandLine = [command, ...args].join(" ");
+    process.stdout.write(`> ${commandLine}\n`);
+    let recent = "";
+    const keep = (data: Buffer) => {
+        recent = (recent + data.toString("utf8")).slice(-KEPT_OUTPUT_LENGTH);
+    };
+    const child = spawn(command, args, { ...options, stdio: ["ignore", "pipe", "pipe"] });
+    child.stdout?.on("data", (data: Buffer) => {
+        process.stdout.write(data);
+        keep(data);
+    });
+    child.stderr?.on("data", (data: Buffer) => {
+        process.stderr.write(data);
+        keep(data);
+    });
+    const [code, signal] = await new Promise<[number | null, NodeJS.Signals | null]>(
+        (resolve, reject) => {
+            child.once("error", reject);
+            child.once("close", (exitCode, exitSignal) => resolve([exitCode, exitSignal]));
+        }
+    );
+    if (code !== 0) {
+        const how = signal !== null ? `was stopped by ${signal}` : `exited with code ${code}`;
+        const folder = options.cwd !== undefined ? ` in ${options.cwd}` : "";
+        const output = recent.trim().split("\n").slice(-FAILURE_OUTPUT_LINES).join("\n");
+        throw new Error(
+            `\`${commandLine}\`${folder} ${how}.` + (output ? ` It printed:\n${output}` : "")
+        );
+    }
+}
 
 /** Runs a command without showing its output, and returns what it printed to stdout. */
 export async function runForOutput(

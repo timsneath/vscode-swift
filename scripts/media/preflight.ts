@@ -35,6 +35,7 @@ export async function checkPrerequisites(scenarios: Scenario[]): Promise<string[
         ...(await findMissingTools(scenarios)),
         ...findEnvironmentProblems(),
         ...(await findSourceDirProblems()),
+        ...(await findToolchainProblems(scenarios)),
     ];
     if (problems.length > 0) {
         throw new CaptureError(
@@ -85,6 +86,33 @@ function findEnvironmentProblems(): string[] {
         );
     }
     return problems;
+}
+
+/**
+ * Returns a problem if, on macOS, swift comes from the Command Line Tools and a selected scenario
+ * needs more. They don't include XCTest, which Vapor's tests use, and SlothCreator doesn't build
+ * with them either. A swift.org toolchain, such as one from swiftly, has what's needed even when
+ * the Command Line Tools are selected, so only the system's swift is checked.
+ */
+async function findToolchainProblems(scenarios: Scenario[]): Promise<string[]> {
+    const projects = new Set(scenarios.map(scenario => scenario.project));
+    if (
+        process.platform !== "darwin" ||
+        !(projects.has("vapor") || projects.has("SlothCreator")) ||
+        (await findExecutable("swift")) !== "/usr/bin/swift"
+    ) {
+        return [];
+    }
+    const developerDir = await runForOutput("xcode-select", ["--print-path"]).catch(() => "");
+    if (!developerDir.trim().startsWith("/Library/Developer/CommandLineTools")) {
+        return [];
+    }
+    return [
+        "swift comes from the Command Line Tools, which can't build SlothCreator, or " +
+            "Vapor's tests, which use XCTest. Select Xcode with sudo xcode-select --switch " +
+            "/Applications/Xcode.app, or put a swift.org toolchain first on PATH, such as " +
+            "with swiftly.",
+    ];
 }
 
 /** Returns a problem if SOURCE_DIR has anything in it, such as an interrupted run's projects. */
