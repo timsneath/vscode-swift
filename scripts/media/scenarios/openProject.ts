@@ -22,9 +22,8 @@ import { Scenario } from "./scenario";
  * activated and which toolchain it found. VS Code's own folder picker stands in for the
  * system's, which scripts can't drive.
  *
- * The original recording started on the Welcome page, but its list of recent folders can't be
- * kept out of the capture: on macOS, it includes the folders that the person capturing opened
- * in their own copy of VS Code.
+ * The original recording started on the Welcome page. This starts from an empty window instead,
+ * as createNewProject does, so that it doesn't depend on what the Welcome page lists.
  */
 export const openProject: Scenario = {
     name: "openProject",
