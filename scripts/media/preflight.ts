@@ -31,17 +31,10 @@ const DEBUGGER_CHECK_TIMEOUT = 60_000;
 
 /** Returns the path of the executable with the given name on PATH, or undefined if there's none. */
 export async function findExecutable(name: string): Promise<string | undefined> {
-    const extensions =
-        process.platform === "win32" ? (process.env["PATHEXT"] ?? ".EXE").split(";") : [""];
     for (const directory of (process.env["PATH"] ?? "").split(path.delimiter)) {
-        if (directory === "") {
-            continue;
-        }
-        for (const extension of extensions) {
-            const candidate = path.join(directory, name + extension);
-            if (await isExecutable(candidate)) {
-                return candidate;
-            }
+        const candidate = path.join(directory, name);
+        if (directory !== "" && (await isExecutable(candidate))) {
+            return candidate;
         }
     }
     return undefined;
@@ -93,10 +86,8 @@ async function findMissingTools(scenarios: Scenario[]): Promise<string[]> {
 /** Returns problems with the process's environment, such as having no display to draw on. */
 function findEnvironmentProblems(): string[] {
     const problems: string[] = [];
-    if (typeof fetch !== "function") {
-        problems.push(
-            `Node.js ${process.version} doesn't have fetch. Use the version in .nvmrc, with nvm use.`
-        );
+    if (process.platform !== "darwin" && process.platform !== "linux") {
+        problems.push(`Captures only work on macOS and Linux, not ${process.platform}.`);
     }
     if (
         process.platform === "linux" &&

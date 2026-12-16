@@ -1,6 +1,6 @@
 # Capturing README and walkthrough media
 
-`npm run capture-media` makes the screenshots and GIFs in the README and the welcome walkthrough. It drives a real copy of VS Code with this repository's extension installed. Each capture is a scenario that opens a project, clicks through the extension's UI, and saves a screenshot or recording. That way the media can be remade whenever the extension or VS Code changes.
+`npm run capture-media` makes the GIFs in the README and the welcome walkthrough. It drives a real copy of VS Code with this repository's extension installed. Each capture is a scenario that opens a project, clicks through the extension's UI, and saves a recording. That way the media can be remade whenever the extension or VS Code changes.
 
 ## Requirements
 
@@ -11,7 +11,6 @@
 - **git and unzip**, which prepare the Vapor and SlothCreator projects.
 - **Network access** to download VS Code, the LLDB DAP extension from the Marketplace, Vapor and its dependencies from GitHub, and Apple's SlothCreator sample.
 - **An empty or missing `~/swift` folder.** See [Folders the script uses](#folders-the-script-uses).
-- Optionally, **oxipng**, which shrinks PNG screenshots without changing them.
 
 The script checks the requirements it can before it starts, and lists everything that's missing. It checks the display once VS Code's window opens.
 
@@ -77,4 +76,4 @@ Some differences between runs are expected: process IDs, test durations, timesta
 
 ## Adding or changing a scenario
 
-Scenarios are in `scenarios/`, and `scenarios/index.ts` lists them in the order they run. A scenario names the asset it writes and the project it opens, and its `run` function drives VS Code through `Workbench`, in `workbench.ts`, which has helpers for clicking, typing and expanding views. To make a screenshot, call `captureScreenshot`. To make a GIF, call `captureRecording`, which can speed up slow parts with `fastForward` and hold the last frame longer with `holdLastFrame`. If the scenario uses the debugger, set `debuggedProduct`, so that the script checks LLDB before it starts. Then capture just that scenario with `--only` while you work on it.
+Scenarios are in `scenarios/`, and `scenarios/index.ts` lists them in the order they run. A scenario names the asset it writes and the project it opens, and its `run` function drives VS Code through `Workbench`, in `workbench.ts`, which has helpers for clicking, typing and expanding views. To record it, call `captureRecording`, which can speed up slow parts with `fastForward` and hold the last frame longer with `holdLastFrame`. If the scenario uses the debugger, set `debuggedProduct`, so that the script checks LLDB before it starts. Then capture just that scenario with `--only` while you work on it.

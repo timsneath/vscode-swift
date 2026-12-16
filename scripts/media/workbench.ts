@@ -51,13 +51,13 @@ export class Workbench {
      * Moves the pointer to the given point like a person would: it speeds up and slows down,
      * follows a slight curve rather than a straight line, and takes longer to go further.
      */
-    async movePointer(x: number, y: number, duration?: number): Promise<void> {
+    async movePointer(x: number, y: number): Promise<void> {
         const start = { ...this.pointer };
         const distance = Math.hypot(x - start.x, y - start.y);
         if (distance < 1) {
             return;
         }
-        const travelTime = duration ?? Math.min(900, POINTER_TRAVEL_TIME * 0.5 + distance * 0.8);
+        const travelTime = Math.min(900, POINTER_TRAVEL_TIME * 0.5 + distance * 0.8);
         // Bend the path a little to one side, using a control point off the midpoint.
         const bend = Math.min(40, distance * 0.12);
         const control = {

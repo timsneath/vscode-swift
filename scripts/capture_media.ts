@@ -32,7 +32,6 @@ import * as path from "path";
 import { promisify } from "util";
 
 import {
-    exec,
     getExtensionVersion,
     getRootDirectory,
     main,
@@ -95,14 +94,11 @@ function selectScenarios(only: string[] | undefined): Scenario[] {
 }
 
 /**
- * Returns where to create the temporary directory for a capture run. VS Code creates a socket in
- * its user data directory, and socket paths are limited to about 100 characters on macOS and
- * Linux. The system's temporary directory on macOS is too deep for that, so use /tmp instead.
+ * Where to create the temporary directory for a capture run. VS Code creates a socket in its
+ * user data directory, and socket paths are limited to about 100 characters. The system's
+ * temporary directory on macOS is too deep for that, so use /tmp instead.
  */
-function temporaryDirectoryPrefix(): string {
-    const prefix = "vscode-swift-media-";
-    return process.platform === "win32" ? prefix : path.join("/tmp", prefix);
-}
+const TEMPORARY_DIRECTORY_PREFIX = "/tmp/vscode-swift-media-";
 
 /** Builds a VSIX of the extension in this repository and returns its path. */
 async function buildExtension(): Promise<string> {
@@ -121,19 +117,6 @@ async function describeSwift(): Promise<string> {
     const location = await findExecutable("swift");
     const { stdout: version } = await run("swift", ["--version"]);
     return `${location} (${version.split("\n")[0].trim()})`;
-}
-
-/** Losslessly recompresses PNGs with oxipng if it's installed. */
-async function optimizePng(file: string, log: (message: string) => Promise<void>): Promise<void> {
-    try {
-        await exec("oxipng", ["--opt", "4", "--strip", "safe", "--quiet", file]);
-    } catch (error) {
-        if ((error as NodeJS.ErrnoException).code === "ENOENT") {
-            await log("oxipng isn't installed, so PNGs weren't optimized.");
-            return;
-        }
-        throw error;
-    }
 }
 
 /** What every scenario in a capture run shares. */
@@ -219,9 +202,6 @@ async function captureScenario(
         });
         // Fail, rather than keep a capture of the wrong size, if the window changed size.
         await vscode.checkSize();
-        if (output.endsWith(".png")) {
-            await optimizePng(output, log);
-        }
         const capture: Capture = {
             file: path.relative(getRootDirectory(), output),
             bytes: (await stat(output)).size,
@@ -318,7 +298,7 @@ async function capture() {
 
     const captures: Capture[] = [];
     const failures: string[] = [];
-    await withTemporaryDirectory(temporaryDirectoryPrefix(), async tempDir => {
+    await withTemporaryDirectory(TEMPORARY_DIRECTORY_PREFIX, async tempDir => {
         const executable = await resolveVSCodeExecutable();
         await log(`VS Code: ${executable}`);
         const vsix = process.env["VSCODE_SWIFT_VSIX"] ?? (await buildExtension());

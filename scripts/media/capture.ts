@@ -61,21 +61,6 @@ export interface Recording {
     holdLastFrame(duration: number): void;
 }
 
-/** Saves a PNG screenshot of the whole window, at its size in CSS pixels, without the pointer. */
-export async function captureScreenshot(page: Page, file: string): Promise<void> {
-    await setPointerVisible(page, false);
-    try {
-        await writeFile(file, await page.screenshot({ scale: "css", animations: "disabled" }));
-    } finally {
-        await setPointerVisible(page, true);
-    }
-}
-
-/** Shows or hides the pointer that pointer.ts draws in the page. */
-async function setPointerVisible(page: Page, visible: boolean): Promise<void> {
-    await page.evaluate(`window.capturePointer?.setVisible(${visible})`);
-}
-
 /**
  * Records the window while running the given action and saves the recording as a GIF.
  *
