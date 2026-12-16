@@ -15,8 +15,8 @@ import { captureRecording } from "../capture";
 import { Scenario } from "./scenario";
 
 /**
- * Opening Settings, filtering them to the Swift extension's with @ext:swiftlang.swift-vscode, as
- * the walkthrough suggests, and scrolling through them.
+ * Opening Settings, going to the Swift extension's settings under Extensions in the table of
+ * contents, and scrolling through them.
  */
 export const settings: Scenario = {
     name: "settings",
@@ -27,15 +27,19 @@ export const settings: Scenario = {
         await captureRecording(page, output, async () => {
             await page.waitForTimeout(1000);
             await workbench.runCommand("Preferences: Open Settings (UI)", "open settings ui");
-            await page
-                .locator(".settings-editor .settings-header .search-container")
-                .waitFor({ state: "visible" });
-            await page.waitForTimeout(600);
             // Settings can open in a tab or in a floating window, depending on
-            // workbench.editor.useModal. Either way, its search box has keyboard focus.
-            await workbench.type("@ext:swiftlang.swift-vscode");
+            // workbench.editor.useModal, so look for its contents rather than its tab.
+            const contents = page.locator(".settings-editor .settings-toc-container");
+            await contents.waitFor({ state: "visible" });
+            await page.waitForTimeout(800);
+            const extensions = contents.getByRole("treeitem", { name: /^Extensions\b/ });
+            if ((await extensions.getAttribute("aria-expanded")) !== "true") {
+                await workbench.click(extensions);
+            }
+            await page.waitForTimeout(600);
+            await workbench.click(contents.getByRole("treeitem", { name: /^Swift\b/ }));
             await page
-                .locator(".settings-tree-container .setting-item-title")
+                .locator(".settings-tree-container .setting-item-title", { hasText: "Swift:" })
                 .first()
                 .waitFor({ state: "visible" });
             await page.waitForTimeout(1500);
