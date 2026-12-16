@@ -15,13 +15,16 @@
 import { Page } from "playwright-core";
 
 /**
- * Adds an arrow pointer that follows the mouse to the page. It's hidden until the mouse first
- * moves, and window.capturePointer can hide it, such as while the sidebar is resized. This runs
- * in the page, so it can only use what's available there.
+ * Adds an arrow pointer to the page, which window.capturePointer moves, shows and hides. It's
+ * hidden until it's first moved. This runs in the page, so it can only use what's available there.
+ *
+ * It's moved explicitly, rather than following mouse events, because Chromium also sends a mouse
+ * event at the system pointer's position when the page changes under it. When the system pointer
+ * rests over the window, following those would make the pointer in a capture jump there.
  */
 function installPointer(): void {
     const target = window as unknown as {
-        capturePointer?: { setVisible(visible: boolean): void };
+        capturePointer?: { setVisible(visible: boolean): void; moveTo(x: number, y: number): void };
     };
     if (target.capturePointer !== undefined) {
         return;
@@ -46,19 +49,18 @@ function installPointer(): void {
 
         let moved = false;
         let visible = true;
-        document.addEventListener(
-            "mousemove",
-            event => {
-                moved = true;
-                pointer.style.transform = `translate(${event.clientX}px, ${event.clientY}px)`;
-                pointer.style.display = visible ? "block" : "none";
-            },
-            true
-        );
+        const update = () => {
+            pointer.style.display = visible && moved ? "block" : "none";
+        };
         target.capturePointer = {
             setVisible(value: boolean) {
                 visible = value;
-                pointer.style.display = visible && moved ? "block" : "none";
+                update();
+            },
+            moveTo(x: number, y: number) {
+                moved = true;
+                pointer.style.transform = `translate(${x}px, ${y}px)`;
+                update();
             },
         };
     };
@@ -80,4 +82,9 @@ export function pointerScript(): string {
 /** Shows or hides the pointer that pointerScript draws in the page. */
 export async function setPointerVisible(page: Page, visible: boolean): Promise<void> {
     await page.evaluate(`window.capturePointer?.setVisible(${visible})`);
+}
+
+/** Moves the pointer that pointerScript draws in the page to the given point. */
+export async function drawPointerAt(page: Page, x: number, y: number): Promise<void> {
+    await page.evaluate(`window.capturePointer?.moveTo(${x}, ${y})`);
 }

@@ -14,7 +14,7 @@
 import * as os from "os";
 import { Locator, Page } from "playwright-core";
 
-import { setPointerVisible } from "./pointer";
+import { drawPointerAt, setPointerVisible } from "./pointer";
 import { WINDOW_SIZE } from "./vscode";
 
 /** How long to wait for the Swift extension to load a package, build it, or run its tests. */
@@ -61,13 +61,16 @@ export class Workbench {
     }
 
     /**
-     * Moves the pointer to the given point like a person would: it speeds up and slows down,
-     * follows a slight curve rather than a straight line, and takes longer to go further.
+     * Moves the mouse, and the pointer drawn in the page, to the given point like a person would:
+     * it speeds up and slows down, follows a slight curve rather than a straight line, and takes
+     * longer to go further.
      */
     async movePointer(x: number, y: number): Promise<void> {
         const start = { ...this.pointer };
         const distance = Math.hypot(x - start.x, y - start.y);
         if (distance < 1) {
+            // Draw it anyway, in case the page has reloaded since it was last moved.
+            await drawPointerAt(this.page, x, y);
             return;
         }
         const travelTime = Math.min(900, POINTER_TRAVEL_TIME * 0.5 + distance * 0.8);
@@ -83,10 +86,12 @@ export class Workbench {
             // Ease in and out (quadratically), so the pointer speeds up and then slows down.
             const progress = step / steps;
             const t = progress < 0.5 ? 2 * progress ** 2 : 1 - (-2 * progress + 2) ** 2 / 2;
-            await this.page.mouse.move(
-                (1 - t) ** 2 * start.x + 2 * (1 - t) * t * control.x + t ** 2 * x,
-                (1 - t) ** 2 * start.y + 2 * (1 - t) * t * control.y + t ** 2 * y
-            );
+            const point = {
+                x: (1 - t) ** 2 * start.x + 2 * (1 - t) * t * control.x + t ** 2 * x,
+                y: (1 - t) ** 2 * start.y + 2 * (1 - t) * t * control.y + t ** 2 * y,
+            };
+            await this.page.mouse.move(point.x, point.y);
+            await drawPointerAt(this.page, point.x, point.y);
             await this.page.waitForTimeout(POINTER_STEP_INTERVAL);
         }
         this.pointer = { x, y };
@@ -454,8 +459,9 @@ export class Workbench {
         await this.page.mouse.down();
         await this.page.mouse.move(sidebar.x + width, y, { steps: 10 });
         await this.page.mouse.up();
-        await setPointerVisible(this.page, true);
         this.pointer = { x: sidebar.x + width, y };
+        await drawPointerAt(this.page, this.pointer.x, this.pointer.y);
+        await setPointerVisible(this.page, true);
     }
 
     /**
