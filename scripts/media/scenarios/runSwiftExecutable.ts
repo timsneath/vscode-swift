@@ -48,10 +48,14 @@ export const runSwiftExecutable: Scenario = {
         await workbench.click(button.locator(".action-label").last());
         const menu = page.locator(".monaco-menu-container").first();
         await menu.waitFor({ state: "visible" });
-        await workbench.hover(
-            menu.locator(".action-menu-item", { hasText: "Run Swift executable" }).first()
-        );
-        // Let the highlight follow the pointer.
+        const run = menu.locator(".action-menu-item", { hasText: "Run Swift executable" }).first();
+        await workbench.hover(run);
+        // The menu highlights an item when the pointer moves over it, which it might not count
+        // if the pointer arrived as the menu appeared, so move it a little further.
+        const box = await run.boundingBox();
+        if (box !== null) {
+            await workbench.movePointer(box.x + box.width / 2 + 8, box.y + box.height / 2);
+        }
         await page.waitForTimeout(400);
         await captureScreenshot(page, output, { around: [button, menu], padding: 12 });
         await page.keyboard.press("Escape");

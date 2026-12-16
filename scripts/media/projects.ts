@@ -207,11 +207,14 @@ export class Projects {
 
     /**
      * Clones Vapor into the cache, or resets an earlier clone, and builds it with code coverage
-     * the first time. Building and testing Vapor takes several minutes, so the build is kept.
+     * when it hasn't been built with this toolchain. Building and testing Vapor takes several
+     * minutes, so the build is kept.
      */
     private async prepareVapor(): Promise<string> {
         const folder = path.join(this.cacheDir, "vapor");
-        const marker = path.join(folder, ".build", `capture-warmed-${VAPOR_VERSION}`);
+        // Records what the kept build was made from. A different toolchain can't reuse it, so
+        // without this, the recording would show the extension rebuilding all of Vapor.
+        const marker = path.join(folder, ".build", "capture-warmed");
         if (!(await exists(path.join(folder, ".git")))) {
             await mkdir(this.cacheDir, { recursive: true });
             await runShowingOutput("git", [
@@ -269,7 +272,11 @@ export class Projects {
                 );
             }
         }
-        if (!(await exists(marker))) {
+        const toolchain = (await runForOutput("swift", ["--version"], { cwd: folder }))
+            .split("\n")[0]
+            .trim();
+        const warmedWith = `Vapor ${VAPOR_VERSION}, ${toolchain}`;
+        if ((await readFile(marker, "utf8").catch(() => "")) !== warmedWith) {
             await this.print(`Building and testing Vapor ${VAPOR_VERSION} with code coverage...`);
             // Run the tests once with coverage, which is how the extension builds them for a
             // coverage run, so the recorded run can reuse this build. If a test fails here, it
@@ -280,7 +287,7 @@ export class Projects {
                 "--package-path",
                 folder,
             ]);
-            await writeFile(marker, "");
+            await writeFile(marker, warmedWith);
         }
         return folder;
     }
