@@ -15,24 +15,36 @@ import { captureScreenshot } from "../capture";
 import { SWIFT_TIMEOUT } from "../workbench";
 import { Scenario } from "./scenario";
 
-/** The Run Swift executable button in the editor's title bar, with its tooltip. */
+/**
+ * The menu of the Run and Debug button in the editor's title bar, with Run Swift executable
+ * highlighted. The extension adds Run Swift executable and Debug Swift executable to the
+ * button, which shows one of them, and lists both in its menu.
+ */
 export const runSwiftExecutable: Scenario = {
     name: "runSwiftExecutable",
     asset: "assets/walkthrough/images/runSwiftExecutable.png",
     project: "hello-world",
     deviceScaleFactor: 2,
+    settings: {
+        // On macOS, VS Code shows the menu as a native menu by default, which macOS draws
+        // outside the window, where it can't be clicked or captured. This draws it in the window.
+        "window.menuStyle": "custom",
+    },
     async run({ page, workbench, output }) {
         await workbench.openFile("Sources/hello_world/hello_world.swift");
         await workbench.waitForIdle();
         await workbench.clearNotifications();
-        const button = workbench.editorAction("Run Swift executable");
-        await workbench.hover(button, { timeout: SWIFT_TIMEOUT });
-        const tooltip = page
-            .locator(".workbench-hover", { hasText: "Run Swift executable" })
-            .first();
-        await tooltip.waitFor({ state: "visible" });
-        await page.waitForTimeout(500);
-        // The tooltip says what's under the pointer, so the pointer would only cover the button.
-        await captureScreenshot(page, output, { around: [button, tooltip], padding: 12 });
+        const button = page.locator(".editor-actions .monaco-dropdown-with-primary").first();
+        await button.waitFor({ state: "visible", timeout: SWIFT_TIMEOUT });
+        await workbench.click(button.locator(".dropdown-action-container .action-label"));
+        const menu = page.locator(".monaco-menu-container").first();
+        await menu.waitFor({ state: "visible" });
+        await workbench.hover(
+            menu.locator(".action-menu-item", { hasText: "Run Swift executable" }).first()
+        );
+        // Let the highlight follow the pointer.
+        await page.waitForTimeout(400);
+        await captureScreenshot(page, output, { around: [button, menu], padding: 12 });
+        await page.keyboard.press("Escape");
     },
 };
