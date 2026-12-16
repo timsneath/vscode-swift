@@ -28,7 +28,7 @@ export interface ScenarioContext {
     reserveSourceFolder(name: string): Promise<string>;
 }
 
-/** A single screenshot or recording. */
+/** A single recording, and how to set up VS Code for it. */
 export interface Scenario {
     name: string;
     /** Where the capture is saved, relative to the repository root. */

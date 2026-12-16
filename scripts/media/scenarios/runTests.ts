@@ -17,6 +17,9 @@ import { Scenario } from "./scenario";
 /** How long Vapor's tests can take to run with code coverage. */
 const VAPOR_TEST_TIMEOUT = 15 * 60_000;
 
+/** How long the test run can take to start, which includes building anything that changed. */
+const TEST_RUN_START_TIMEOUT = 60_000;
+
 /** How long the recording ends on the results and the Test Coverage view, in milliseconds. */
 const COVERAGE_HOLD = 3500;
 
@@ -55,7 +58,7 @@ export const runTests: Scenario = {
                 const cancel = page
                     .locator(".part.sidebar .action-label[aria-label^='Cancel Test Run']")
                     .first();
-                await cancel.waitFor({ state: "visible", timeout: 60_000 });
+                await cancel.waitFor({ state: "visible", timeout: TEST_RUN_START_TIMEOUT });
                 await cancel.waitFor({ state: "hidden", timeout: VAPOR_TEST_TIMEOUT });
                 await page
                     .locator(".pane-header", { hasText: /Test Coverage/i })

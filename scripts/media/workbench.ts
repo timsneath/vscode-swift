@@ -29,6 +29,9 @@ const HOVER_TIME = 250;
 /** How long to wait between key presses when typing, in milliseconds. */
 const TYPING_DELAY = 70;
 
+/** How long typed text stays on screen before it's accepted, so that it can be read. */
+const READING_TIME = 300;
+
 /** How often the pointer moves while it travels, in milliseconds: once a frame at 60 Hz. */
 const POINTER_STEP_INTERVAL = 16;
 
@@ -198,7 +201,7 @@ export class Workbench {
         await this.quickInput.waitFor({ state: "visible" });
         await this.quickInput.selectText();
         await this.type(value);
-        await this.page.waitForTimeout(300);
+        await this.page.waitForTimeout(READING_TIME);
         await this.page.keyboard.press("Enter");
     }
 

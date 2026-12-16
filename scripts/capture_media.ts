@@ -270,7 +270,7 @@ function preventSleep() {
                   "/usr/bin/systemd-inhibit",
                   "--what=idle:sleep",
                   "--who=capture-media",
-                  "--why=Capturing screenshots and recordings",
+                  "--why=Capturing recordings of VS Code",
                   "/usr/bin/tail",
                   `--pid=${process.pid}`,
                   "-f",
