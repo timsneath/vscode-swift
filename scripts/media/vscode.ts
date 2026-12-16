@@ -112,14 +112,25 @@ export async function isExtensionInstalled(
     return entries.some(entry => entry.toLowerCase().startsWith(`${identifier.toLowerCase()}-`));
 }
 
-/** Installs extensions, by identifier or VSIX path, into the given extensions folder. */
+/**
+ * Installs extensions, by identifier or VSIX path, into the given extensions folder. The CLI
+ * keeps its own data in dataDir, rather than in the data of the VS Code that people use.
+ */
 export async function installExtensions(
     executable: string,
     extensionsDir: string,
+    dataDir: string,
     extensions: string[]
 ): Promise<void> {
     const cli = resolveCliPathFromVSCodeExecutablePath(executable);
-    const args = ["--extensions-dir", extensionsDir];
+    const args = [
+        "--extensions-dir",
+        extensionsDir,
+        "--user-data-dir",
+        path.join(dataDir, "user-data"),
+        "--shared-data-dir",
+        path.join(dataDir, "shared-data"),
+    ];
     for (const extension of extensions) {
         args.push("--install-extension", extension);
     }
@@ -207,6 +218,11 @@ export async function launchVSCode(options: LaunchOptions): Promise<CaptureWindo
             ...(options.workspace !== undefined ? [options.workspace] : []),
             "--user-data-dir",
             options.userDataDir,
+            // VS Code otherwise keeps some state in ~/.vscode-shared for every copy of VS Code
+            // that the person runs, such as recently opened folders, which would appear in
+            // captures, and captures would add to.
+            "--shared-data-dir",
+            path.join(options.userDataDir, "shared-data"),
             "--extensions-dir",
             options.extensionsDir,
             ...LAUNCH_ARGS,

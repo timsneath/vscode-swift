@@ -107,6 +107,7 @@ async function buildExtension(): Promise<string> {
  */
 async function installCaptureExtensions(
     executable: string,
+    tempDir: string,
     print: (message: string) => Promise<void>
 ): Promise<string> {
     const vsix = process.env["VSCODE_SWIFT_VSIX"] ?? (await buildExtension());
@@ -115,7 +116,10 @@ async function installCaptureExtensions(
     const downloads = (await isExtensionInstalled(extensionsDir, LLDB_DAP_EXTENSION))
         ? []
         : [LLDB_DAP_EXTENSION];
-    await installExtensions(executable, extensionsDir, [...downloads, vsix]);
+    await installExtensions(executable, extensionsDir, path.join(tempDir, "cli"), [
+        ...downloads,
+        vsix,
+    ]);
     return extensionsDir;
 }
 
@@ -356,7 +360,7 @@ async function capture() {
     await withTemporaryDirectory(TEMPORARY_DIRECTORY_PREFIX, async tempDir => {
         const executable = await resolveVSCodeExecutable();
         await print(`VS Code: ${executable}`);
-        const extensionsDir = await installCaptureExtensions(executable, print);
+        const extensionsDir = await installCaptureExtensions(executable, tempDir, print);
         await print(`Swift: ${await describeSwift()}`);
 
         const sourceFolders = new SourceFolders();
