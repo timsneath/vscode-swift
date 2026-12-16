@@ -193,6 +193,7 @@ async function captureScenario(
             workspace: scenario.startsEmpty ? undefined : workspace,
             settings: scenario.settings,
             deviceScaleFactor: scenario.deviceScaleFactor,
+            disabledExtensions: scenario.disabledExtensions,
             log: message => void log(message),
         });
         const { page } = window;

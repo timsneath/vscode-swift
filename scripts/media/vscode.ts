@@ -147,6 +147,8 @@ export interface LaunchOptions {
     settings?: Record<string, unknown>;
     /** How many device pixels to draw for each CSS pixel, or undefined for the display's own. */
     deviceScaleFactor?: number;
+    /** Extensions to turn off, by identifier. */
+    disabledExtensions?: string[];
     /** Receives VS Code's console output, so that launch failures can be diagnosed. */
     log: (message: string) => void;
 }
@@ -229,6 +231,7 @@ export async function launchVSCode(options: LaunchOptions): Promise<CaptureWindo
             ...(options.deviceScaleFactor !== undefined
                 ? [`--force-device-scale-factor=${options.deviceScaleFactor}`]
                 : []),
+            ...(options.disabledExtensions ?? []).flatMap(id => ["--disable-extension", id]),
         ],
         env: vscodeProcessEnvironment(),
         timeout: LAUNCH_TIMEOUT,

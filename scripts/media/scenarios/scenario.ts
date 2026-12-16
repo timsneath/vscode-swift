@@ -55,6 +55,11 @@ export interface Scenario {
     /** Settings to add to the ones every capture uses. */
     settings?: Record<string, unknown>;
     /**
+     * Built-in extensions to turn off, by identifier, such as ones whose settings would
+     * otherwise appear alongside the Swift extension's.
+     */
+    disabledExtensions?: string[];
+    /**
      * The executable product of the project that the scenario runs with the debugger. Before the
      * scenario starts, the run checks that LLDB can launch it, because when LLDB can't, VS Code
      * only shows a dialog partway through the recording.

@@ -15,8 +15,8 @@ import { captureRecording } from "../capture";
 import { Scenario } from "./scenario";
 
 /**
- * Opening Settings, going to the Swift extension's settings under Extensions in the table of
- * contents, and scrolling through them.
+ * Opening Settings, searching for "swift", as the original recording did, so that the table of
+ * contents lists only the Swift extension under Extensions, and scrolling through its settings.
  */
 export const settings: Scenario = {
     name: "settings",
@@ -28,20 +28,16 @@ export const settings: Scenario = {
             await page.waitForTimeout(1000);
             await workbench.runCommand("Preferences: Open Settings (UI)", "open settings ui");
             // Settings can open in a tab or in a floating window, depending on
-            // workbench.editor.useModal, so look for its contents rather than its tab.
-            const contents = page.locator(".settings-editor .settings-toc-container");
-            await contents.waitFor({ state: "visible" });
-            await page.waitForTimeout(800);
-            const extensions = contents.getByRole("treeitem", { name: /^Extensions\b/ });
-            if ((await extensions.getAttribute("aria-expanded")) !== "true") {
-                await workbench.click(extensions);
-            }
+            // workbench.editor.useModal. Either way, its search box has keyboard focus.
+            await page
+                .locator(".settings-editor .settings-header .search-container")
+                .waitFor({ state: "visible" });
             await page.waitForTimeout(600);
-            // Extensions are listed alphabetically, and the list only draws the rows on screen,
-            // so scroll down to Swift first.
+            await workbench.type("swift");
+            const contents = page.locator(".settings-editor .settings-toc-container");
             const swift = contents.getByRole("treeitem", { name: /^Swift\b/ });
-            await workbench.scrollUntilVisible(contents, swift);
-            await page.waitForTimeout(400);
+            await swift.waitFor({ state: "visible" });
+            await page.waitForTimeout(1200);
             await workbench.click(swift);
             await page
                 .locator(".settings-tree-container .setting-item-title", { hasText: "Swift:" })
