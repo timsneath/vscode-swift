@@ -14,31 +14,16 @@
 // Checks that a capture run has what it needs before it starts, so that a missing tool or a
 // folder left behind by an earlier run fails in seconds with an explanation, rather than partway
 // through a recording.
-import { execFile } from "child_process";
-import { constants } from "fs";
-import { access, readFile, readdir, realpath, stat } from "fs/promises";
+import { readFile, readdir, realpath } from "fs/promises";
 import * as path from "path";
-import { promisify } from "util";
 
+import { findExecutable, runForAllOutput, runForOutput } from "./commands";
 import { CaptureError } from "./errors";
 import { SOURCE_DIR } from "./projects";
 import { Scenario } from "./scenarios/scenario";
 
-const run = promisify(execFile);
-
 /** How long the debugger can take to run a program before the check gives up. */
 const DEBUGGER_CHECK_TIMEOUT = 60_000;
-
-/** Returns the path of the executable with the given name on PATH, or undefined if there's none. */
-export async function findExecutable(name: string): Promise<string | undefined> {
-    for (const directory of (process.env["PATH"] ?? "").split(path.delimiter)) {
-        const candidate = path.join(directory, name);
-        if (directory !== "" && (await isExecutable(candidate))) {
-            return candidate;
-        }
-    }
-    return undefined;
-}
 
 /**
  * Checks everything the selected scenarios need that can be checked before the run starts, and
@@ -146,31 +131,16 @@ function usesDebugger(scenarios: Scenario[]): boolean {
  * the debugger rely on. When it can't, VS Code only shows a dialog partway through the recording.
  */
 export async function checkDebugger(packageFolder: string, product: string): Promise<void> {
-    const { stdout: binPath } = await run("swift", [
+    const binPath = await runForOutput("swift", [
         "build",
         "--show-bin-path",
         "--package-path",
         packageFolder,
     ]);
     const program = path.join(binPath.trim(), product);
-    let output: string;
-    try {
-        const result = await run("lldb", ["--batch", "-o", "run", program], {
-            timeout: DEBUGGER_CHECK_TIMEOUT,
-        });
-        output = result.stdout + result.stderr;
-    } catch (error) {
-        const {
-            stdout = "",
-            stderr = "",
-            message,
-        } = error as {
-            stdout?: string;
-            stderr?: string;
-            message: string;
-        };
-        output = stdout + stderr || message;
-    }
+    const output = await runForAllOutput("lldb", ["--batch", "-o", "run", program], {
+        timeout: DEBUGGER_CHECK_TIMEOUT,
+    });
     if (/exited with status = 0\b/.test(output)) {
         return;
     }
@@ -207,14 +177,4 @@ async function hasSmeWithoutSve(): Promise<boolean> {
     const cpuinfo = await readFile("/proc/cpuinfo", "utf8").catch(() => "");
     const features = new Set(/^Features\s*:(.*)$/m.exec(cpuinfo)?.[1].trim().split(/\s+/));
     return features.has("sme") && !features.has("sve");
-}
-
-/** Returns whether the path is a file that can be run, rather than a folder or a missing file. */
-async function isExecutable(file: string): Promise<boolean> {
-    try {
-        await access(file, constants.X_OK);
-        return (await stat(file)).isFile();
-    } catch {
-        return false;
-    }
 }

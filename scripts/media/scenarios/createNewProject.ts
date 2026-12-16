@@ -31,13 +31,12 @@ export const createNewProject: Scenario = {
         // Start the folder picker in the folder that the package is created in.
         "files.dialog.defaultPath": SOURCE_DIR,
     },
-    async run({ page, workbench, output, newSourceFolder }) {
+    async run({ page, workbench, output, reserveSourceFolder }) {
         // The folder picker shows what's in the folder, which should only be the new package.
         if ((await readdir(SOURCE_DIR)).length > 0) {
             throw new Error(`${SOURCE_DIR} must be empty, because the folder picker shows it.`);
         }
-        // Remove the new package once VS Code has closed.
-        await newSourceFolder("hello-world");
+        await reserveSourceFolder("hello-world");
 
         await workbench.showHomeAsTilde();
         await captureRecording(page, output, async recording => {

@@ -11,15 +11,14 @@
 // SPDX-License-Identifier: Apache-2.0
 //
 //===----------------------------------------------------------------------===//
-import { execFile } from "child_process";
 import { createHash } from "crypto";
-import { rmSync } from "fs";
-import { access, appendFile, mkdir, readFile, rm, writeFile } from "fs/promises";
+import { rmSync, rmdirSync } from "fs";
+import { access, appendFile, mkdir, readFile, rm, rmdir, writeFile } from "fs/promises";
 import * as os from "os";
 import * as path from "path";
-import { promisify } from "util";
 
 import { exec } from "../lib/utilities";
+import { runForOutput } from "./commands";
 
 /** The projects that scenarios can open. */
 export type ProjectName = "hello-world" | "SlothCreator" | "vapor";
@@ -48,46 +47,74 @@ const SLOTH_CREATOR = {
     sha256: "d772e754af8e096b8bd3e1b386d0465ac192a164944ab59ccf8fef3a2dbff418",
 };
 
-/**
- * Where projects are made, so that their paths look like the ones people have. A capture run
- * creates it, and removes it at the end.
- */
+/** Where projects are made, so that their paths look like the ones people have. */
 export const SOURCE_DIR = path.join(os.homedir(), "swift");
 
-/** The folders in SOURCE_DIR that this run made, and hasn't removed yet. */
-const sourceFolders = new Set<string>();
-
 /**
- * Returns the path for a new project in SOURCE_DIR, failing if something is already there so
- * that a capture run never changes or removes a folder it didn't make. The folder is removed by
- * removeSourceFolder, or by removeSourceFoldersSync if the run is interrupted.
+ * The projects that a capture run makes in SOURCE_DIR. The run opens it at the start, and closes
+ * it at the end, which removes every project the run made, and SOURCE_DIR too if the run created
+ * it. It never removes anything the run didn't make.
  */
-export async function newSourceFolder(name: string): Promise<string> {
-    const folder = path.join(SOURCE_DIR, name);
-    if (await exists(folder)) {
-        throw new Error(
-            `${folder} already exists. Move it, or remove it if an earlier capture run left it behind.`
-        );
-    }
-    sourceFolders.add(folder);
-    return folder;
-}
+export class SourceFolders {
+    private readonly folders = new Set<string>();
+    private createdSourceDir = false;
 
-/** Removes a folder that newSourceFolder returned. */
-export async function removeSourceFolder(folder: string): Promise<void> {
-    await rm(folder, { force: true, recursive: true });
-    sourceFolders.delete(folder);
-}
-
-/**
- * Removes every folder that newSourceFolder returned and that hasn't been removed yet. It's
- * synchronous so that it can run when the process is interrupted, such as with Ctrl+C.
- */
-export function removeSourceFoldersSync(): void {
-    for (const folder of sourceFolders) {
-        rmSync(folder, { force: true, recursive: true });
+    /** Creates SOURCE_DIR if it's missing. checkPrerequisites makes sure that it's empty. */
+    async open(): Promise<void> {
+        // mkdir returns undefined if the folder was already there.
+        this.createdSourceDir = (await mkdir(SOURCE_DIR, { recursive: true })) !== undefined;
     }
-    sourceFolders.clear();
+
+    /**
+     * Returns the path for a new project, failing if something is already there so that a run
+     * never changes or removes a folder it didn't make. close removes the project, if remove
+     * hasn't already.
+     */
+    async reserve(name: string): Promise<string> {
+        const folder = path.join(SOURCE_DIR, name);
+        if (await exists(folder)) {
+            throw new Error(
+                `${folder} already exists. Move it, or remove it if an earlier capture run left it behind.`
+            );
+        }
+        this.folders.add(folder);
+        return folder;
+    }
+
+    /** Removes a project that reserve returned. */
+    async remove(folder: string): Promise<void> {
+        await rm(folder, { force: true, recursive: true });
+        this.folders.delete(folder);
+    }
+
+    /** Removes every project the run made, and SOURCE_DIR if the run created it. */
+    async close(): Promise<void> {
+        for (const folder of this.folders) {
+            await this.remove(folder);
+        }
+        if (this.createdSourceDir) {
+            // Fails if anything else is in the folder, rather than removing what isn't known.
+            await rmdir(SOURCE_DIR);
+        }
+    }
+
+    /**
+     * Does what close does, but synchronously, so that it can run when the process is stopped,
+     * such as with Ctrl+C. Leaves SOURCE_DIR if anything else is in it.
+     */
+    closeSync(): void {
+        for (const folder of this.folders) {
+            rmSync(folder, { force: true, recursive: true });
+        }
+        this.folders.clear();
+        if (this.createdSourceDir) {
+            try {
+                rmdirSync(SOURCE_DIR);
+            } catch {
+                // Something else is in the folder, so leave it.
+            }
+        }
+    }
 }
 
 /**
@@ -97,15 +124,16 @@ export function removeSourceFoldersSync(): void {
  */
 export class Projects {
     private readonly prepared = new Map<ProjectName, Promise<string>>();
-    private readonly created: string[] = [];
 
     /**
      * @param cacheDir A folder that persists between runs, for projects that are slow to prepare.
-     * @param log Reports progress.
+     * @param sourceFolders Where projects that aren't cached are made.
+     * @param print Reports progress.
      */
     constructor(
         private readonly cacheDir: string,
-        private readonly log: (message: string) => Promise<void>
+        private readonly sourceFolders: SourceFolders,
+        private readonly print: (message: string) => Promise<void>
     ) {}
 
     /** Returns the folder of the given project, preparing it the first time it's needed. */
@@ -115,19 +143,6 @@ export class Projects {
             folder = this.prepare(name);
             this.prepared.set(name, folder);
         }
-        return folder;
-    }
-
-    /** Removes the projects made in SOURCE_DIR for this run. */
-    async remove() {
-        for (const folder of this.created) {
-            await removeSourceFolder(folder);
-        }
-    }
-
-    private async newFolder(name: string): Promise<string> {
-        const folder = await newSourceFolder(name);
-        this.created.push(folder);
         return folder;
     }
 
@@ -144,7 +159,7 @@ export class Projects {
 
     /** Creates the package that Create New Project makes from the Executable template. */
     private async prepareHelloWorld(): Promise<string> {
-        const folder = await this.newFolder("hello-world");
+        const folder = await this.sourceFolders.reserve("hello-world");
         await mkdir(folder);
         await exec("swift", ["package", "init", "--type", "executable", "--name", "hello-world"], {
             cwd: folder,
@@ -160,7 +175,7 @@ export class Projects {
     private async prepareSlothCreator(): Promise<string> {
         const archive = path.join(this.cacheDir, path.basename(SLOTH_CREATOR.url));
         if (!(await exists(archive))) {
-            await this.log(`Downloading ${SLOTH_CREATOR.url}...`);
+            await this.print(`Downloading ${SLOTH_CREATOR.url}...`);
             const response = await fetch(SLOTH_CREATOR.url);
             if (!response.ok) {
                 throw new Error(
@@ -174,7 +189,7 @@ export class Projects {
         } else {
             checkSlothCreator(await readFile(archive), archive);
         }
-        const folder = await this.newFolder("SlothCreator");
+        const folder = await this.sourceFolders.reserve("SlothCreator");
         await mkdir(folder);
         await exec("unzip", ["-q", archive, "-d", folder]);
         // The sample's .gitignore is for Xcode, so source control would count every file that
@@ -213,7 +228,7 @@ export class Projects {
                 // The clone is kept between runs, so it's from an earlier VAPOR_VERSION if that
                 // has changed since. The build is kept too, and rebuilt because of the marker.
                 if (!(await isCheckoutOfTag(folder, VAPOR_VERSION))) {
-                    await this.log(`Updating the Vapor clone to ${VAPOR_VERSION}...`);
+                    await this.print(`Updating the Vapor clone to ${VAPOR_VERSION}...`);
                     await exec("git", [
                         "-C",
                         folder,
@@ -244,7 +259,7 @@ export class Projects {
             }
         }
         if (!(await exists(marker))) {
-            await this.log(`Building and testing Vapor ${VAPOR_VERSION} with code coverage...`);
+            await this.print(`Building and testing Vapor ${VAPOR_VERSION} with code coverage...`);
             // Run the tests once with coverage, which is how the extension builds them for a
             // coverage run, so the recorded run can reuse this build. If a test fails here, it
             // would fail in the recording too, so stop.
@@ -288,13 +303,12 @@ function checkSlothCreator(data: Buffer, source: string) {
 
 /** Returns whether the git repository in the folder has the given tag checked out. */
 async function isCheckoutOfTag(folder: string, tag: string): Promise<boolean> {
-    const run = promisify(execFile);
     try {
         const [head, tagged] = await Promise.all([
-            run("git", ["-C", folder, "rev-parse", "HEAD"]),
-            run("git", ["-C", folder, "rev-parse", `refs/tags/${tag}^{commit}`]),
+            runForOutput("git", ["-C", folder, "rev-parse", "HEAD"]),
+            runForOutput("git", ["-C", folder, "rev-parse", `refs/tags/${tag}^{commit}`]),
         ]);
-        return head.stdout.trim() === tagged.stdout.trim();
+        return head.trim() === tagged.trim();
     } catch {
         return false;
     }
