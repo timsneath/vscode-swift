@@ -21,29 +21,18 @@ import { Scenario } from "./scenario";
 /** The source file that the scenario changes, so that SourceKit-LSP has a type to show. */
 const SOURCE_FILE = "Sources/hello_world/hello_world.swift";
 
+/** The order of Editor › Inlay Hints: Enabled's values, which the scenario steps through. */
+const INLAY_HINT_VALUES = ["on", "onUnlessPressed", "offUnlessPressed", "off"];
+
 /**
- * Turning off inlay hints for Swift by adding a [swift] section to the user settings.json, and
- * watching the hint for an inferred type disappear. The capture's own settings go in the
- * workspace settings, so the user settings file starts empty, as most people's would.
+ * Turning off inlay hints for Swift in Settings, filtered with @lang:swift so that the change
+ * only applies to Swift, and watching the hint for an inferred type disappear.
  */
 export const disableInlayHints: Scenario = {
     name: "disableInlayHints",
     asset: "assets/walkthrough/images/disableInlayHints.gif",
     project: "hello-world",
-    settingsInWorkspace: true,
     sidebarWidth: 379,
-    settings: {
-        // Type settings.json exactly as written, without VS Code adding brackets, quotes,
-        // indentation or suggestions as the text is typed.
-        "[jsonc]": {
-            "editor.autoClosingBrackets": "never",
-            "editor.autoClosingQuotes": "never",
-            "editor.autoIndent": "none",
-            "editor.formatOnType": false,
-            "editor.quickSuggestions": { other: false, comments: false, strings: false },
-            "editor.suggestOnTriggerCharacters": false,
-        },
-    },
     async run({ page, workbench, output, workspace }) {
         if (workspace === undefined) {
             throw new Error("disableInlayHints needs a project.");
@@ -70,30 +59,39 @@ export const disableInlayHints: Scenario = {
 
             await captureRecording(page, output, async () => {
                 await page.waitForTimeout(1500);
-                await workbench.runCommand(
-                    "Preferences: Open User Settings (JSON)",
-                    "open user settings json"
-                );
-                // settings.json opens in a tab or in a floating window, depending on
-                // workbench.editor.useModal.
+                await workbench.runCommand("Preferences: Open Settings (UI)", "open settings ui");
+                // Settings can open in a tab or in a floating window, depending on
+                // workbench.editor.useModal. Either way, its search box has keyboard focus.
                 await page
-                    .locator(".tabs-container .tab.active, .modal-editor-title", {
-                        hasText: "settings.json",
-                    })
-                    .first()
+                    .locator(".settings-editor .settings-header .search-container")
                     .waitFor({ state: "visible" });
-                await page.waitForTimeout(800);
-                // The file is an empty object, with the cursor before its opening brace, so type
-                // the setting after the brace.
-                await page.keyboard.press("End");
-                await workbench.type(
-                    '\n    "[swift]": {\n        "editor.inlayHints.enabled": "off"\n    }'
+                await page.waitForTimeout(600);
+                await workbench.type("@lang:swift inlay hints");
+                const value = page
+                    .locator(".settings-tree-container .monaco-list-row", {
+                        hasText: "Inlay Hints: Enabled",
+                    })
+                    .locator("select")
+                    .first();
+                await value.waitFor({ state: "visible" });
+                await page.waitForTimeout(1200);
+                // On macOS, the list of values is a native menu, which can't be captured, so
+                // choose the value from the keyboard, which works everywhere.
+                await workbench.hover(value);
+                await value.focus();
+                const current = INLAY_HINT_VALUES.indexOf(await value.inputValue());
+                for (let step = current; step < INLAY_HINT_VALUES.length - 1; step++) {
+                    await page.keyboard.press("ArrowDown");
+                    await page.waitForTimeout(400);
+                }
+                await page.waitForFunction(
+                    select => (select as HTMLSelectElement | null)?.value === "off",
+                    await value.elementHandle(),
+                    { timeout: 5000 }
                 );
-                await page.waitForTimeout(800);
-                await workbench.save();
-                await page.waitForTimeout(800);
+                await page.waitForTimeout(1200);
                 // Back to the Swift file, which is under the floating window, or in the tab
-                // beside settings.json.
+                // beside Settings.
                 await workbench.closeEditor();
                 await hint.waitFor({ state: "hidden" });
                 await workbench.parkPointer();

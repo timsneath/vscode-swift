@@ -134,8 +134,6 @@ export interface LaunchOptions {
     workspace?: string;
     /** Settings to add to, or override, the ones every capture uses. */
     settings?: Record<string, unknown>;
-    /** Writes the settings to the workspace's settings rather than the user settings. */
-    settingsInWorkspace?: boolean;
     /** How many device pixels to draw for each CSS pixel, or undefined for the display's own. */
     deviceScaleFactor?: number;
     /** Receives VS Code's console output, so that launch failures can be diagnosed. */
@@ -238,22 +236,14 @@ export async function launchVSCode(options: LaunchOptions): Promise<CaptureWindo
     }
 }
 
-/**
- * Writes the capture's settings to the user settings, or to the workspace's settings, leaving the
- * user settings empty, so that a scenario can show the user settings file as people see it.
- */
+/** Writes the capture's settings, and the scenario's, to the user settings. */
 async function writeSettings(options: LaunchOptions) {
-    const settings = JSON.stringify({ ...SETTINGS, ...options.settings }, undefined, 4);
     const userSettingsDir = path.join(options.userDataDir, "User");
     await mkdir(userSettingsDir, { recursive: true });
-    if (options.settingsInWorkspace && options.workspace !== undefined) {
-        await writeFile(path.join(userSettingsDir, "settings.json"), "{\n}\n");
-        const workspaceSettingsDir = path.join(options.workspace, ".vscode");
-        await mkdir(workspaceSettingsDir, { recursive: true });
-        await writeFile(path.join(workspaceSettingsDir, "settings.json"), settings);
-    } else {
-        await writeFile(path.join(userSettingsDir, "settings.json"), settings);
-    }
+    await writeFile(
+        path.join(userSettingsDir, "settings.json"),
+        JSON.stringify({ ...SETTINGS, ...options.settings }, undefined, 4)
+    );
 }
 
 /** Sends each line VS Code prints to log, so that launch failures can be diagnosed. */

@@ -166,11 +166,6 @@ export class Workbench {
         throw new Error(`${target} didn't appear while scrolling ${container}.`);
     }
 
-    /** Saves the active editor. */
-    async save(): Promise<void> {
-        await this.page.keyboard.press(`${this.modifier}+S`);
-    }
-
     /** Closes the active editor, whether it's in a tab or a floating window. */
     async closeEditor(): Promise<void> {
         await this.page.keyboard.press(`${this.modifier}+W`);

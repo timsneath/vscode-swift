@@ -43,13 +43,6 @@ export interface Scenario {
      */
     startsEmpty?: boolean;
     /**
-     * Puts the settings that every capture uses in the project's workspace settings rather than
-     * the user settings, for scenarios that show the user settings file. VS Code ignores a few
-     * of them there, such as the dialog style, so only use this when the scenario doesn't need
-     * them.
-     */
-    settingsInWorkspace?: boolean;
-    /**
      * How many device pixels VS Code draws for each CSS pixel, for screenshots that should stay
      * sharp on high-resolution displays. Recordings are always the window's size in CSS pixels.
      */
