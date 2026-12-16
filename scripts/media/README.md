@@ -81,6 +81,7 @@ Scenarios are in `scenarios/`, and `scenarios/index.ts` lists them in the order 
 - To make a screenshot, call `captureScreenshot` with the elements it should show, and set `deviceScaleFactor: 2` so that it's sharp on high-resolution displays.
 - If the scenario uses the debugger, set `debuggedProduct`, so that the script checks LLDB before it starts.
 - If it opens its project itself, such as from the Welcome page, set `startsEmpty`.
+- If a built-in extension would show something that distracts from the Swift extension, such as its own settings, turn it off with `disabledExtensions`.
 
 Put an asset that the welcome walkthrough uses in `assets/walkthrough/images/`, which is packaged with the extension. Put one that only the README uses in `assets/readme/`, which isn't packaged: when the extension is packaged, the README's images are linked from GitHub instead.
 

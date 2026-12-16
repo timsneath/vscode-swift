@@ -30,6 +30,9 @@ export const disableInlayHints: Scenario = {
     asset: "assets/walkthrough/images/disableInlayHints.gif",
     project: "hello-world",
     sidebarWidth: 379,
+    // VS Code's TypeScript extension has inlay hint settings of its own, which would otherwise
+    // appear in the search results beside the editor's.
+    disabledExtensions: ["vscode.typescript-language-features"],
     async run({ page, workbench, output, workspace }) {
         if (workspace === undefined) {
             throw new Error("disableInlayHints needs a project.");

@@ -32,9 +32,6 @@ const TYPING_DELAY = 70;
 /** How long to wait between steps when scrolling, in milliseconds. */
 const SCROLL_STEP_INTERVAL = 120;
 
-/** How far each step scrolls in scrollUntilVisible, in CSS pixels. */
-const SCROLL_STEP_DISTANCE = 60;
-
 /** How long typed text stays on screen before it's accepted, so that it can be read. */
 const READING_TIME = 300;
 
@@ -153,22 +150,6 @@ export class Workbench {
             await this.page.mouse.wheel(0, distance / steps);
             await this.page.waitForTimeout(SCROLL_STEP_INTERVAL);
         }
-    }
-
-    /**
-     * Scrolls the element under the pointer, a step at a time, until the target is visible, as
-     * in a long list that only draws the rows on screen.
-     */
-    async scrollUntilVisible(container: Locator, target: Locator, maxSteps = 40): Promise<void> {
-        await this.hover(container);
-        for (let step = 0; step < maxSteps; step++) {
-            if (await target.isVisible()) {
-                return;
-            }
-            await this.page.mouse.wheel(0, SCROLL_STEP_DISTANCE);
-            await this.page.waitForTimeout(SCROLL_STEP_INTERVAL);
-        }
-        throw new Error(`${target} didn't appear while scrolling ${container}.`);
     }
 
     /** Closes the active editor, whether it's in a tab or a floating window. */
