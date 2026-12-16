@@ -49,8 +49,12 @@ function installPointer(): void {
 
         let moved = false;
         let visible = true;
+        // Hide the pointer with its opacity, which doesn't change the page's layout. A layout
+        // change makes Chromium send a mouse event at the system pointer's position, which
+        // can move VS Code's hover and menu highlights away from what the script pointed at.
         const update = () => {
-            pointer.style.display = visible && moved ? "block" : "none";
+            pointer.style.display = moved ? "block" : "none";
+            pointer.style.opacity = visible ? "1" : "0";
         };
         target.capturePointer = {
             setVisible(value: boolean) {
