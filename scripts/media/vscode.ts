@@ -242,6 +242,15 @@ export async function launchVSCode(options: LaunchOptions): Promise<CaptureWindo
         await page.waitForSelector(".monaco-workbench", { timeout: LAUNCH_TIMEOUT });
         await page.evaluate(pointerScript());
         await checkDisplayFits(app);
+        // Give the window the system's focus. A window started from a terminal doesn't always
+        // get it, such as on Linux, and some of VS Code's styles, like menu highlights and the
+        // editor's cursor, look different in a window without focus.
+        await app.evaluate(({ BrowserWindow }) => {
+            const window = BrowserWindow.getAllWindows()[0];
+            window.show();
+            window.focus();
+        });
+        await page.bringToFront();
         // A zoom level changes the size of the page's CSS pixels by 1.2 for each level.
         const zoom = 1.2 ** Number(options.settings?.["window.zoomLevel"] ?? 0);
         await setCaptureSize(app, page, zoom);

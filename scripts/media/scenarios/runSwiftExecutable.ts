@@ -11,6 +11,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //
 //===----------------------------------------------------------------------===//
+import { Locator } from "playwright-core";
+
 import { captureScreenshot } from "../capture";
 import { SWIFT_TIMEOUT } from "../workbench";
 import { Scenario } from "./scenario";
@@ -58,29 +60,37 @@ export const runSwiftExecutable: Scenario = {
             await page.keyboard.press("ArrowDown");
             await page.waitForTimeout(150);
         }
-        // Check that the highlight is drawn, not only that the menu says the item is focused.
-        const items = await menu.locator(".action-item").evaluateAll(elements =>
-            elements.map(element => ({
-                text: element.textContent?.trim() ?? "",
-                classes: element.className,
-                background: getComputedStyle(element.querySelector(".action-menu-item") ?? element)
-                    .backgroundColor,
-            }))
-        );
-        const highlighted = items.find(item => item.text.startsWith("Run Swift executable"));
-        const others = items.filter(item => item !== highlighted && item.text !== "");
-        if (
-            highlighted === undefined ||
-            !highlighted.classes.includes("focused") ||
-            others.some(item => item.background === highlighted.background)
-        ) {
-            throw new Error(
-                "Couldn't highlight Run Swift executable in the menu. Its items are: " +
-                    JSON.stringify(items)
-            );
-        }
         await page.waitForTimeout(400);
+        await checkHighlighted(menu, "before the screenshot");
         await captureScreenshot(page, output, { around: [button, menu], padding: 12 });
+        await checkHighlighted(menu, "after the screenshot");
         await page.keyboard.press("Escape");
     },
 };
+
+/**
+ * Fails unless the menu draws Run Swift executable highlighted: marked as focused, with a
+ * different background from the other items. The error lists each item's classes and colors.
+ */
+async function checkHighlighted(menu: Locator, when: string): Promise<void> {
+    const items = await menu.locator(".action-item").evaluateAll(elements =>
+        elements.map(element => ({
+            text: element.textContent?.trim() ?? "",
+            classes: element.className,
+            background: getComputedStyle(element.querySelector(".action-menu-item") ?? element)
+                .backgroundColor,
+        }))
+    );
+    const highlighted = items.find(item => item.text.startsWith("Run Swift executable"));
+    const others = items.filter(item => item !== highlighted && item.text !== "");
+    if (
+        highlighted === undefined ||
+        !highlighted.classes.includes("focused") ||
+        others.some(item => item.background === highlighted.background)
+    ) {
+        throw new Error(
+            `Run Swift executable wasn't highlighted in the menu ${when}. Its items are: ` +
+                JSON.stringify(items)
+        );
+    }
+}
