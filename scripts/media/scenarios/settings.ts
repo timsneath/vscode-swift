@@ -37,7 +37,12 @@ export const settings: Scenario = {
                 await workbench.click(extensions);
             }
             await page.waitForTimeout(600);
-            await workbench.click(contents.getByRole("treeitem", { name: /^Swift\b/ }));
+            // Extensions are listed alphabetically, and the list only draws the rows on screen,
+            // so scroll down to Swift first.
+            const swift = contents.getByRole("treeitem", { name: /^Swift\b/ });
+            await workbench.scrollUntilVisible(contents, swift);
+            await page.waitForTimeout(400);
+            await workbench.click(swift);
             await page
                 .locator(".settings-tree-container .setting-item-title", { hasText: "Swift:" })
                 .first()

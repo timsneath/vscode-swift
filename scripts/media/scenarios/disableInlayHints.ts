@@ -74,8 +74,13 @@ export const disableInlayHints: Scenario = {
                     "Preferences: Open User Settings (JSON)",
                     "open user settings json"
                 );
+                // settings.json opens in a tab or in a floating window, depending on
+                // workbench.editor.useModal.
                 await page
-                    .locator(".tabs-container .tab.active", { hasText: "settings.json" })
+                    .locator(".tabs-container .tab.active, .modal-editor-title", {
+                        hasText: "settings.json",
+                    })
+                    .first()
                     .waitFor({ state: "visible" });
                 await page.waitForTimeout(800);
                 // The file is an empty object, {}, so type the setting after its opening brace.
@@ -86,9 +91,9 @@ export const disableInlayHints: Scenario = {
                 await page.waitForTimeout(800);
                 await workbench.save();
                 await page.waitForTimeout(800);
-                await workbench.click(
-                    page.locator(".tabs-container .tab", { hasText: "hello_world.swift" })
-                );
+                // Back to the Swift file, which is under the floating window, or in the tab
+                // beside settings.json.
+                await workbench.closeEditor();
                 await hint.waitFor({ state: "hidden" });
                 await workbench.parkPointer();
                 await page.waitForTimeout(2500);
