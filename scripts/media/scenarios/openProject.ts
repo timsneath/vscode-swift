@@ -17,10 +17,14 @@ import { SWIFT_TIMEOUT } from "../workbench";
 import { Scenario } from "./scenario";
 
 /**
- * Opening an existing package from the Welcome page with File: Open Folder, then opening its
+ * Opening an existing package from an empty window with File: Open Folder, then opening its
  * source file and hovering over the language status item, which shows that the extension has
  * activated and which toolchain it found. VS Code's own folder picker stands in for the
  * system's, which scripts can't drive.
+ *
+ * The original recording started on the Welcome page, but its list of recent folders can't be
+ * kept out of the capture: on macOS, it includes the folders that the person capturing opened
+ * in their own copy of VS Code.
  */
 export const openProject: Scenario = {
     name: "openProject",
@@ -32,12 +36,6 @@ export const openProject: Scenario = {
         "files.dialog.defaultPath": SOURCE_DIR,
     },
     async run({ page, workbench, output }) {
-        // Start on the Welcome page, as the original recording did. Captures launch VS Code
-        // with --skip-welcome, which keeps it from opening by itself.
-        await workbench.runCommand("Help: Welcome", "help welcome");
-        // The Welcome page can open in a tab or in a floating window, depending on
-        // workbench.editor.useModal, so look for its content rather than its tab.
-        await page.locator(".gettingStartedContainer").first().waitFor({ state: "visible" });
         await workbench.showHomeAsTilde();
         await workbench.parkPointer();
 

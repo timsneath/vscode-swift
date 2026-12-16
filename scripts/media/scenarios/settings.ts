@@ -27,13 +27,15 @@ export const settings: Scenario = {
         await captureRecording(page, output, async () => {
             await page.waitForTimeout(1000);
             await workbench.runCommand("Preferences: Open Settings (UI)", "open settings ui");
-            await page.locator(".settings-search-container").waitFor({ state: "visible" });
+            await page
+                .locator(".settings-editor .settings-header .search-container")
+                .waitFor({ state: "visible" });
             await page.waitForTimeout(600);
             // Settings can open in a tab or in a floating window, depending on
             // workbench.editor.useModal. Either way, its search box has keyboard focus.
             await workbench.type("@ext:swiftlang.swift-vscode");
             await page
-                .locator(".settings-tree-container .setting-item-contents")
+                .locator(".settings-tree-container .setting-item-title")
                 .first()
                 .waitFor({ state: "visible" });
             await page.waitForTimeout(1500);
