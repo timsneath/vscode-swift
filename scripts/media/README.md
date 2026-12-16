@@ -58,8 +58,7 @@ Some differences between runs are expected: process IDs, test durations, timesta
 | Folder | What's in it |
 |---|---|
 | `~/swift` | The projects that scenarios open, so that their paths look like the ones people have. The script creates the folder if it's missing, and when it finishes, or you stop it with Ctrl+C, it removes the projects it made, and the folder too if it created it. It never removes anything it didn't make, so it won't start if the folder has something in it. |
-| `.media-capture/` | `capture.log`, VS Code's logs for each scenario in `logs-<scenario>`, and a screenshot of the window in `failure-<scenario>.png` for each scenario that failed. git ignores it. |
-| `.vscode-test/` | Downloaded copies of VS Code, the LLDB DAP extension in `capture-extensions`, and the Vapor clone and SlothCreator download in `capture-projects`. These are kept between runs to save time, and are safe to delete. |
+| `.vscode-test/` | Downloaded copies of VS Code, the LLDB DAP extension in `capture-extensions`, and the Vapor clone and SlothCreator download in `capture-projects`, which are kept between runs to save time. `capture-logs` has the last run's logs: `capture.log`, VS Code's logs for each scenario in `logs-<scenario>`, and a screenshot of the window in `failure-<scenario>.png` for each scenario that failed. git ignores the folder, and it's safe to delete. |
 | `/tmp/vscode-swift-media-*` | VS Code's user data for each scenario, deleted at the end of the run. |
 
 ## Troubleshooting

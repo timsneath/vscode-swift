@@ -133,8 +133,8 @@ interface CaptureEnvironment {
     projects: Projects;
     sourceFolders: SourceFolders;
     tempDir: string;
-    /** The folder, ignored by git, for the run's log and VS Code's logs. */
-    scratchDir: string;
+    /** The folder for the run's log, VS Code's logs, and screenshots of failures. */
+    logsDir: string;
     /** Reports progress, in the terminal and the log file. */
     print: (message: string) => Promise<void>;
     /** Records details, such as VS Code's output, in the log file only. */
@@ -156,12 +156,12 @@ async function captureScenario(
     scenario: Scenario,
     environment: CaptureEnvironment
 ): Promise<Capture | undefined> {
-    const { executable, extensionsDir, projects, sourceFolders, tempDir, scratchDir } = environment;
+    const { executable, extensionsDir, projects, sourceFolders, tempDir, logsDir } = environment;
     const { print, log } = environment;
     const output = path.join(getRootDirectory(), scenario.asset);
     await mkdir(path.dirname(output), { recursive: true });
     const userDataDir = path.join(tempDir, `user-data-${scenario.name}`);
-    const screenshot = path.join(scratchDir, `failure-${scenario.name}.png`);
+    const screenshot = path.join(logsDir, `failure-${scenario.name}.png`);
     await rm(screenshot, { force: true });
     // Projects that the scenario makes itself, which are removed once VS Code has closed.
     const scenarioFolders: string[] = [];
@@ -236,10 +236,12 @@ async function captureScenario(
             await sourceFolders.remove(folder);
         }
         // Keep VS Code's logs, which include the Swift extension's output, for diagnosing failures.
-        const logsDir = path.join(scratchDir, `logs-${scenario.name}`);
-        await rm(logsDir, { force: true, recursive: true });
-        await cp(path.join(userDataDir, "logs"), logsDir, { recursive: true }).catch(() => {});
-        await log(`  Saved VS Code's logs to ${logsDir}.`);
+        const vscodeLogsDir = path.join(logsDir, `logs-${scenario.name}`);
+        await rm(vscodeLogsDir, { force: true, recursive: true });
+        await cp(path.join(userDataDir, "logs"), vscodeLogsDir, { recursive: true }).catch(
+            () => {}
+        );
+        await log(`  Saved VS Code's logs to ${vscodeLogsDir}.`);
     }
 }
 
@@ -306,9 +308,10 @@ async function capture() {
     const options = parseOptions(process.argv.slice(2));
     const selected = selectScenarios(options.only);
     preventSleep();
-    const scratchDir = path.join(getRootDirectory(), ".media-capture");
-    await mkdir(scratchDir, { recursive: true });
-    const logFile = path.join(scratchDir, "capture.log");
+    // Keep logs with the run's other files in .vscode-test, which git ignores.
+    const logsDir = path.join(getRootDirectory(), ".vscode-test", "capture-logs");
+    await mkdir(logsDir, { recursive: true });
+    const logFile = path.join(logsDir, "capture.log");
     await rm(logFile, { force: true });
     const log = async (message: string) => {
         await appendFile(logFile, `[${new Date().toISOString()}] ${message}\n`);
@@ -347,7 +350,7 @@ async function capture() {
             ),
             sourceFolders,
             tempDir,
-            scratchDir,
+            logsDir,
             print,
             log,
             debuggerChecks: new Map(),
