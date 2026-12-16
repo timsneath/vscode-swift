@@ -34,7 +34,7 @@ import {
 import { findExecutable, runForOutput } from "./media/commands";
 import { CaptureError, wrapForTerminal } from "./media/errors";
 import { checkDebugger, checkPrerequisites } from "./media/preflight";
-import { Projects, SourceFolders } from "./media/projects";
+import { Projects, SOURCE_DIR, SourceFolders } from "./media/projects";
 import { scenarios } from "./media/scenarios";
 import { Scenario } from "./media/scenarios/scenario";
 import {
@@ -119,10 +119,15 @@ async function installCaptureExtensions(
     return extensionsDir;
 }
 
-/** Returns where the swift command is found and its version, which the extension will also use. */
+/**
+ * Returns where the swift command is found and its version, in the folder that projects are
+ * built in, which can be different from this repository's with toolchain managers like swiftly.
+ */
 async function describeSwift(): Promise<string> {
     const location = await findExecutable("swift");
-    const version = await runForOutput("swift", ["--version"]);
+    const version = await runForOutput("swift", ["--version"], {
+        cwd: path.dirname(SOURCE_DIR),
+    });
     return `${location} (${version.split("\n")[0].trim()})`;
 }
 

@@ -33,6 +33,7 @@ const DEBUGGER_CHECK_TIMEOUT = 60_000;
 export async function checkPrerequisites(scenarios: Scenario[]): Promise<string[]> {
     const problems = [
         ...(await findMissingTools(scenarios)),
+        ...(await findSwiftProblems()),
         ...findEnvironmentProblems(),
         ...(await findSourceDirProblems()),
         ...(await findToolchainProblems(scenarios)),
@@ -86,6 +87,30 @@ function findEnvironmentProblems(): string[] {
         );
     }
     return problems;
+}
+
+/**
+ * Returns a problem if swift doesn't run in the folder that projects are built in. Toolchain
+ * managers such as swiftly choose a toolchain for each folder, from a .swift-version file in it
+ * or a folder above it, so swift can work in this repository but not where projects are built.
+ */
+async function findSwiftProblems(): Promise<string[]> {
+    if ((await findExecutable("swift")) === undefined) {
+        // findMissingTools reports this.
+        return [];
+    }
+    const folder = path.dirname(SOURCE_DIR);
+    const output = await runForAllOutput("swift", ["--version"], { cwd: folder });
+    if (/Swift version/.test(output)) {
+        return [];
+    }
+    return [
+        `swift doesn't run in ${folder}, where captures build their projects. It printed: ` +
+            output.trim().replace(/\s+/g, " ") +
+            (output.includes("swiftly")
+                ? " To choose one everywhere, use swiftly use --global-default."
+                : ""),
+    ];
 }
 
 /**
