@@ -48,13 +48,18 @@ export const runSwiftExecutable: Scenario = {
         await workbench.click(button.locator(".action-label").last());
         const menu = page.locator(".monaco-menu-container").first();
         await menu.waitFor({ state: "visible" });
-        const run = menu.locator(".action-menu-item", { hasText: "Run Swift executable" }).first();
+        const run = menu.locator(".action-item", { hasText: "Run Swift executable" }).first();
         await workbench.hover(run);
-        // The menu highlights an item when the pointer moves over it, which it might not count
-        // if the pointer arrived as the menu appeared, so move it a little further.
-        const box = await run.boundingBox();
-        if (box !== null) {
-            await workbench.movePointer(box.x + box.width / 2 + 8, box.y + box.height / 2);
+        // The menu highlights the item it has focused. Moving the pointer onto an item focuses
+        // it on macOS, but not always on Linux, so move the focus with the arrow keys, as the
+        // menu itself does, until Run Swift executable has it.
+        const focused = menu.locator(".action-item.focused", { hasText: "Run Swift executable" });
+        for (let step = 0; step < 3 && (await focused.count()) === 0; step++) {
+            await page.keyboard.press("ArrowDown");
+            await page.waitForTimeout(150);
+        }
+        if ((await focused.count()) === 0) {
+            throw new Error("Couldn't highlight Run Swift executable in the menu.");
         }
         await page.waitForTimeout(400);
         await captureScreenshot(page, output, { around: [button, menu], padding: 12 });
