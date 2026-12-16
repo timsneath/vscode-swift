@@ -30,11 +30,6 @@ export type ProjectName = "hello-world" | "SlothCreator" | "vapor";
  */
 const VAPOR_VERSION = "4.122.4";
 
-/**
- * Apple's SlothCreator sample, from "SlothCreator: Building DocC documentation in Xcode". It's
- * downloaded rather than added to this repository, and checked against this checksum so that
- * every capture uses the same files. If Apple republishes it, update both.
- */
 /** The SlothCreator sources that use SwiftUI, which only Apple's platforms have. */
 const SLOTH_CREATOR_SWIFTUI_SOURCES = [
     "Sources/SlothCreator/Viewing/HabitatView.swift",
@@ -43,6 +38,11 @@ const SLOTH_CREATOR_SWIFTUI_SOURCES = [
     "Sources/SlothCreator/Viewing/SlothView.swift",
 ];
 
+/**
+ * Apple's SlothCreator sample, from "SlothCreator: Building DocC documentation in Xcode". It's
+ * downloaded rather than added to this repository, and checked against this checksum so that
+ * every capture uses the same files. If Apple republishes it, update both.
+ */
 const SLOTH_CREATOR = {
     url: "https://docs-assets.developer.apple.com/published/f8c6b4c6c9eb/SlothCreatorBuildingDocCDocumentationInXcode.zip",
     sha256: "d772e754af8e096b8bd3e1b386d0465ac192a164944ab59ccf8fef3a2dbff418",

@@ -332,7 +332,7 @@ export class Workbench {
     async hidePanel(): Promise<void> {
         const hide = this.page.locator(".part.panel .action-label[aria-label^='Hide Panel']");
         if (await hide.isVisible()) {
-            await hide.click();
+            await this.click(hide);
             await hide.waitFor({ state: "hidden" });
         }
     }

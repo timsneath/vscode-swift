@@ -27,6 +27,7 @@
 import { execFile, spawn } from "child_process";
 import { rmSync, rmdirSync } from "fs";
 import { appendFile, cp, mkdir, readFile, rm, rmdir, stat } from "fs/promises";
+import * as os from "os";
 import * as path from "path";
 import { promisify } from "util";
 
@@ -67,10 +68,13 @@ function parseOptions(args: string[]): Options {
     const options: Options = {};
     for (let index = 0; index < args.length; index++) {
         const arg = args[index];
-        if (arg === "--only" && index + 1 < args.length) {
+        if (arg === "--only") {
+            if (index + 1 >= args.length || args[index + 1].startsWith("--")) {
+                throw new CaptureError("--only needs a comma-separated list of scenarios.");
+            }
             options.only = args[++index].split(",");
         } else {
-            throw new Error(`Unknown argument '${arg}'.`);
+            throw new CaptureError(`Unknown argument '${arg}'. The only option is --only.`);
         }
     }
     return options;
@@ -83,7 +87,9 @@ function selectScenarios(only: string[] | undefined): Scenario[] {
     const names = scenarios.map(scenario => scenario.name);
     const unknown = only.filter(name => !names.includes(name));
     if (unknown.length > 0) {
-        throw new Error(`Unknown scenario '${unknown[0]}'. Choose from: ${names.join(", ")}.`);
+        throw new CaptureError(
+            `Unknown scenario '${unknown[0]}'. Choose from: ${names.join(", ")}.`
+        );
     }
     return scenarios.filter(scenario => only.includes(scenario.name));
 }
@@ -230,8 +236,13 @@ async function captureScenario(
             throw error;
         }
         await log(`  Failed: ${error instanceof Error ? error.stack : error}`);
-        await vscode?.page.screenshot({ path: screenshot }).catch(() => {});
-        await log(`  Saved a screenshot of the window to ${screenshot}.`);
+        const saved = await vscode?.page.screenshot({ path: screenshot }).then(
+            () => true,
+            () => false
+        );
+        if (saved) {
+            await log(`  Saved a screenshot of the window to ${screenshot}.`);
+        }
         return undefined;
     } finally {
         await vscode?.app.close().catch(() => {});
@@ -319,15 +330,7 @@ async function capture() {
             ? []
             : [LLDB_DAP_EXTENSION];
         await installExtensions(executable, extensionsDir, [...downloads, vsix]);
-        const swift = await describeSwift();
-        await log(`Swift: ${swift}`);
-        if (swift.includes(`${path.sep}.swiftly${path.sep}`)) {
-            await log(
-                "Warning: this toolchain is managed by swiftly. Recordings that include failing " +
-                    "tests will show swiftly's RunProgramError output, so use a toolchain that " +
-                    "isn't managed by swiftly for captures you intend to publish."
-            );
-        }
+        await log(`Swift: ${await describeSwift()}`);
         const projects = new Projects(
             path.join(getRootDirectory(), ".vscode-test", "capture-projects"),
             log
@@ -359,7 +362,8 @@ async function capture() {
                 }
             }
             rmSync(tempDir, { force: true, recursive: true });
-            process.exit(130);
+            // Exit the way a shell reports a process stopped by the signal.
+            process.exit(128 + os.constants.signals[signal]);
         };
         process.once("SIGINT", interrupted);
         process.once("SIGTERM", interrupted);
