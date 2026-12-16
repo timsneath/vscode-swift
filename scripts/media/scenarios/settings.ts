@@ -21,6 +21,12 @@ import { Scenario } from "./scenario";
 export const settings: Scenario = {
     name: "settings",
     asset: "assets/walkthrough/images/settings.gif",
+    settings: {
+        // While Settings shows search results, its table of contents is expanded, and Swift has
+        // sections of its own, so a single click would collapse it. With this, a single click
+        // only selects Swift, which scrolls the settings to it.
+        "workbench.tree.expandMode": "doubleClick",
+    },
     async run({ page, workbench, output }) {
         await workbench.parkPointer();
 
