@@ -1,6 +1,6 @@
 # Capturing README and walkthrough media
 
-`npm run capture-media` makes the GIFs in the README and the welcome walkthrough. It drives a real copy of VS Code with this repository's extension installed. Each capture is a scenario that opens a project, clicks through the extension's UI, and saves a recording. That way the media can be remade whenever the extension or VS Code changes.
+`npm run capture-media` makes the GIFs and screenshots in the README and the welcome walkthrough. It drives a real copy of VS Code with this repository's extension installed. Each capture is a scenario that opens a project, clicks through the extension's UI, and saves a recording or a screenshot. That way the media can be remade whenever the extension or VS Code changes.
 
 ## Requirements
 
@@ -28,7 +28,7 @@ To capture only some scenarios:
 npm run capture-media -- --only projectPanel,runTests
 ```
 
-The scenarios are `createNewProject`, `runExecutable`, `debugExecutable`, `previewDocumentation`, `projectPanel` and `runTests`. Each one is defined in `scenarios/`, and lists the asset it replaces.
+The scenarios are `createNewProject`, `settings`, `openProject`, `runExecutable`, `runSwiftExecutable`, `debugExecutable`, `toolchainInfo`, `disableInlayHints`, `previewDocumentation`, `projectPanel` and `runTests`. Each one is defined in `scenarios/`, and lists the asset it replaces. `runSwiftExecutable` and `toolchainInfo` make small PNG screenshots, and the others make GIFs.
 
 A full run takes several minutes. The first run takes longer, because it clones Vapor, then builds and tests it with code coverage. The script stops the computer from sleeping while it runs, because sleep would close VS Code's window in the middle of a recording. Don't use the computer while it runs, because the pointer and keyboard focus belong to the capture.
 
@@ -75,4 +75,13 @@ Some differences between runs are expected: process IDs, test durations, timesta
 
 ## Adding or changing a scenario
 
-Scenarios are in `scenarios/`, and `scenarios/index.ts` lists them in the order they run. A scenario names the asset it writes and the project it opens, and its `run` function drives VS Code through `Workbench`, in `workbench.ts`, which has helpers for clicking, typing and expanding views. To record it, call `captureRecording`, which can speed up slow parts with `fastForward` and hold the last frame longer with `holdLastFrame`. If the scenario uses the debugger, set `debuggedProduct`, so that the script checks LLDB before it starts. Then capture just that scenario with `--only` while you work on it.
+Scenarios are in `scenarios/`, and `scenarios/index.ts` lists them in the order they run. A scenario names the asset it writes and the project it opens, and its `run` function drives VS Code through `Workbench`, in `workbench.ts`, which has helpers for clicking, hovering, typing, scrolling and expanding views.
+
+- To make a GIF, call `captureRecording`, which can speed up slow parts with `fastForward` and hold the last frame longer with `holdLastFrame`.
+- To make a screenshot, call `captureScreenshot` with the elements it should show, and set `deviceScaleFactor: 2` so that it's sharp on high-resolution displays.
+- If the scenario uses the debugger, set `debuggedProduct`, so that the script checks LLDB before it starts.
+- If it opens its project itself, such as from the Welcome page, set `startsEmpty`. If it shows the user `settings.json`, set `settingsInWorkspace`, so that the file doesn't show the capture's own settings.
+
+Put an asset that the welcome walkthrough uses in `assets/walkthrough/images/`, which is packaged with the extension. Put one that only the README uses in `assets/readme/`, which isn't packaged: when the extension is packaged, the README's images are linked from GitHub instead.
+
+Capture just the scenario you're working on with `--only`.

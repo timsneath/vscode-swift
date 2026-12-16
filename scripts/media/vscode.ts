@@ -134,6 +134,10 @@ export interface LaunchOptions {
     workspace?: string;
     /** Settings to add to, or override, the ones every capture uses. */
     settings?: Record<string, unknown>;
+    /** Writes the settings to the workspace's settings rather than the user settings. */
+    settingsInWorkspace?: boolean;
+    /** How many device pixels to draw for each CSS pixel, or undefined for the display's own. */
+    deviceScaleFactor?: number;
     /** Receives VS Code's console output, so that launch failures can be diagnosed. */
     log: (message: string) => void;
 }
@@ -198,7 +202,7 @@ export interface CaptureWindow {
 
 /** Launches VS Code with a fresh profile and returns its main window at the capture size. */
 export async function launchVSCode(options: LaunchOptions): Promise<CaptureWindow> {
-    await writeSettings(options.userDataDir, { ...SETTINGS, ...options.settings });
+    await writeSettings(options);
     const app = await electron.launch({
         executablePath: options.executable,
         args: [
@@ -208,6 +212,9 @@ export async function launchVSCode(options: LaunchOptions): Promise<CaptureWindo
             "--extensions-dir",
             options.extensionsDir,
             ...LAUNCH_ARGS,
+            ...(options.deviceScaleFactor !== undefined
+                ? [`--force-device-scale-factor=${options.deviceScaleFactor}`]
+                : []),
         ],
         env: vscodeProcessEnvironment(),
         timeout: LAUNCH_TIMEOUT,
@@ -231,13 +238,22 @@ export async function launchVSCode(options: LaunchOptions): Promise<CaptureWindo
     }
 }
 
-async function writeSettings(userDataDir: string, settings: Record<string, unknown>) {
-    const userSettingsDir = path.join(userDataDir, "User");
+/**
+ * Writes the capture's settings to the user settings, or to the workspace's settings, leaving the
+ * user settings empty, so that a scenario can show the user settings file as people see it.
+ */
+async function writeSettings(options: LaunchOptions) {
+    const settings = JSON.stringify({ ...SETTINGS, ...options.settings }, undefined, 4);
+    const userSettingsDir = path.join(options.userDataDir, "User");
     await mkdir(userSettingsDir, { recursive: true });
-    await writeFile(
-        path.join(userSettingsDir, "settings.json"),
-        JSON.stringify(settings, undefined, 4)
-    );
+    if (options.settingsInWorkspace && options.workspace !== undefined) {
+        await writeFile(path.join(userSettingsDir, "settings.json"), "{\n}\n");
+        const workspaceSettingsDir = path.join(options.workspace, ".vscode");
+        await mkdir(workspaceSettingsDir, { recursive: true });
+        await writeFile(path.join(workspaceSettingsDir, "settings.json"), settings);
+    } else {
+        await writeFile(path.join(userSettingsDir, "settings.json"), settings);
+    }
 }
 
 /** Sends each line VS Code prints to log, so that launch failures can be diagnosed. */

@@ -13,9 +13,10 @@
 //===----------------------------------------------------------------------===//
 import { writeFile } from "fs/promises";
 import { GIFEncoder, Palette, applyPalette, quantize } from "gifenc";
-import { Page } from "playwright-core";
+import { Locator, Page } from "playwright-core";
 import { PNG } from "pngjs";
 
+import { setPointerVisible } from "./pointer";
 import { WINDOW_SIZE } from "./vscode";
 
 /** The highest frame rate kept in recordings. Faster frames are merged into their neighbors. */
@@ -84,6 +85,54 @@ export interface Recording {
      * recordings that end on something worth reading. Defaults to FINAL_FRAME_DURATION_MS.
      */
     holdLastFrame(duration: number): void;
+}
+
+export interface ScreenshotOptions {
+    /** What the screenshot shows: the smallest area around all of these, plus the padding. */
+    around: Locator[];
+    /** The space around them, in CSS pixels. */
+    padding?: number;
+    /** Whether to show the pointer, such as to show what's being hovered over. */
+    showPointer?: boolean;
+}
+
+/**
+ * Saves a PNG screenshot of part of the window, at the window's device scale, so that it's sharp
+ * when the scenario sets deviceScaleFactor.
+ */
+export async function captureScreenshot(
+    page: Page,
+    file: string,
+    { around, padding = 16, showPointer = false }: ScreenshotOptions
+): Promise<void> {
+    const boxes = await Promise.all(around.map(locator => locator.boundingBox()));
+    if (boxes.length === 0 || boxes.some(box => box === null)) {
+        throw new Error("Couldn't find everything the screenshot should show.");
+    }
+    const visible = boxes as NonNullable<(typeof boxes)[number]>[];
+    const left = Math.max(0, Math.min(...visible.map(box => box.x)) - padding);
+    const top = Math.max(0, Math.min(...visible.map(box => box.y)) - padding);
+    const right = Math.min(
+        WINDOW_SIZE.width,
+        Math.max(...visible.map(box => box.x + box.width)) + padding
+    );
+    const bottom = Math.min(
+        WINDOW_SIZE.height,
+        Math.max(...visible.map(box => box.y + box.height)) + padding
+    );
+    await setPointerVisible(page, showPointer);
+    try {
+        await writeFile(
+            file,
+            await page.screenshot({
+                clip: { x: left, y: top, width: right - left, height: bottom - top },
+                scale: "device",
+                animations: "disabled",
+            })
+        );
+    } finally {
+        await setPointerVisible(page, true);
+    }
 }
 
 /**

@@ -21,6 +21,8 @@ export interface ScenarioContext {
     workbench: Workbench;
     /** The file to write the capture to. */
     output: string;
+    /** The folder of the scenario's project, if it has one, even if VS Code didn't open it. */
+    workspace?: string;
     /**
      * Returns the path for a project that the scenario makes in SOURCE_DIR, such as with Create
      * New Project. The project is removed once VS Code has closed.
@@ -28,13 +30,30 @@ export interface ScenarioContext {
     reserveSourceFolder(name: string): Promise<string>;
 }
 
-/** A single recording, and how to set up VS Code for it. */
+/** A single recording or screenshot, and how to set up VS Code for it. */
 export interface Scenario {
     name: string;
     /** Where the capture is saved, relative to the repository root. */
     asset: string;
-    /** The project to open, or undefined to start with an empty window. */
+    /** The project to prepare and open, or undefined to start with an empty window. */
     project?: ProjectName;
+    /**
+     * Starts VS Code with an empty window, without opening the project, for scenarios that open
+     * it themselves, such as from the Welcome page.
+     */
+    startsEmpty?: boolean;
+    /**
+     * Puts the settings that every capture uses in the project's workspace settings rather than
+     * the user settings, for scenarios that show the user settings file. VS Code ignores a few
+     * of them there, such as the dialog style, so only use this when the scenario doesn't need
+     * them.
+     */
+    settingsInWorkspace?: boolean;
+    /**
+     * How many device pixels VS Code draws for each CSS pixel, for screenshots that should stay
+     * sharp on high-resolution displays. Recordings are always the window's size in CSS pixels.
+     */
+    deviceScaleFactor?: number;
     /**
      * The width of the sidebar in CSS pixels, to match the capture that this one replaces. With
      * a zoom level, CSS pixels aren't the same size as the window's.

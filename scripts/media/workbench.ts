@@ -29,6 +29,9 @@ const HOVER_TIME = 250;
 /** How long to wait between key presses when typing, in milliseconds. */
 const TYPING_DELAY = 70;
 
+/** How long to wait between steps when scrolling, in milliseconds. */
+const SCROLL_STEP_INTERVAL = 120;
+
 /** How long typed text stays on screen before it's accepted, so that it can be read. */
 const READING_TIME = 300;
 
@@ -119,6 +122,34 @@ export class Workbench {
         }
         await this.page.mouse.down();
         await this.page.mouse.up();
+    }
+
+    /** Moves the pointer to the middle of an element and leaves it there, to show its hover. */
+    async hover(locator: Locator, options: { timeout?: number } = {}): Promise<void> {
+        await locator.waitFor({ state: "visible", timeout: options.timeout });
+        await locator.scrollIntoViewIfNeeded();
+        const box = await locator.boundingBox();
+        if (box === null) {
+            throw new Error(`Couldn't find where to hover for ${locator}.`);
+        }
+        await this.movePointer(box.x + box.width / 2, box.y + box.height / 2);
+    }
+
+    /**
+     * Scrolls the element under the pointer with the mouse wheel, a step at a time, like a
+     * person reading down a page.
+     */
+    async scroll(locator: Locator, distance: number, steps = 10): Promise<void> {
+        await this.hover(locator);
+        for (let step = 0; step < steps; step++) {
+            await this.page.mouse.wheel(0, distance / steps);
+            await this.page.waitForTimeout(SCROLL_STEP_INTERVAL);
+        }
+    }
+
+    /** Saves the active editor. */
+    async save(): Promise<void> {
+        await this.page.keyboard.press(`${this.modifier}+S`);
     }
 
     /** Types text into whatever has keyboard focus, a key at a time. */
@@ -220,12 +251,22 @@ export class Workbench {
         });
     }
 
+    /** Returns a button in the active editor's title bar, by its tooltip. */
+    editorAction(label: string): Locator {
+        return this.page.locator(`.editor-actions .action-label[aria-label^="${label}"]`).first();
+    }
+
     /** Clicks a button in the active editor's title bar, by its tooltip. */
     async clickEditorAction(label: string, timeout = SWIFT_TIMEOUT): Promise<void> {
-        await this.click(
-            this.page.locator(`.editor-actions .action-label[aria-label^="${label}"]`).first(),
-            { timeout }
-        );
+        await this.click(this.editorAction(label), { timeout });
+    }
+
+    /**
+     * Returns the language status item in the status bar, the {} beside the language's name,
+     * which shows the Swift toolchain when the pointer is over it.
+     */
+    get languageStatus(): Locator {
+        return this.page.locator('.part.statusbar [id="status.languageStatus"]');
     }
 
     /** Clicks a button in a view's title bar, such as the Testing view's run buttons. */

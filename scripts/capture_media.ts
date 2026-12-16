@@ -173,8 +173,9 @@ async function captureScenario(
     await print(`Capturing ${scenario.name}...`);
     const started = Date.now();
     let window: CaptureWindow | undefined;
+    let workspace: string | undefined;
     try {
-        const workspace =
+        workspace =
             scenario.project !== undefined ? await projects.folder(scenario.project) : undefined;
         await log(`  Workspace: ${workspace ?? "none"}`);
         if (workspace !== undefined && scenario.debuggedProduct !== undefined) {
@@ -184,8 +185,10 @@ async function captureScenario(
             executable,
             extensionsDir,
             userDataDir,
-            workspace,
+            workspace: scenario.startsEmpty ? undefined : workspace,
             settings: scenario.settings,
+            settingsInWorkspace: scenario.settingsInWorkspace,
+            deviceScaleFactor: scenario.deviceScaleFactor,
             log: message => void log(message),
         });
         const { page } = window;
@@ -202,6 +205,7 @@ async function captureScenario(
             page,
             workbench,
             output,
+            workspace,
             reserveSourceFolder: async name => {
                 const folder = await sourceFolders.reserve(name);
                 scenarioFolders.push(folder);
@@ -239,6 +243,10 @@ async function captureScenario(
         await window?.app.close().catch(() => {});
         for (const folder of scenarioFolders) {
             await sourceFolders.remove(folder);
+        }
+        if (scenario.settingsInWorkspace && workspace !== undefined) {
+            // Later scenarios that open the same project shouldn't see the capture's settings.
+            await rm(path.join(workspace, ".vscode", "settings.json"), { force: true });
         }
         // Keep VS Code's logs, which include the Swift extension's output, for diagnosing failures.
         const vscodeLogsDir = path.join(logsDir, `logs-${scenario.name}`);
