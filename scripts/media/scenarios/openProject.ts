@@ -28,15 +28,16 @@ export const openProject: Scenario = {
     project: "hello-world",
     startsEmpty: true,
     settings: {
-        // Start on the Welcome page, as the original recording did.
-        "workbench.startupEditor": "welcomePage",
         // Start the folder picker in the folder that has the package.
         "files.dialog.defaultPath": SOURCE_DIR,
     },
     async run({ page, workbench, output }) {
-        await page
-            .locator(".tabs-container .tab", { hasText: "Welcome" })
-            .waitFor({ state: "visible" });
+        // Start on the Welcome page, as the original recording did. Captures launch VS Code
+        // with --skip-welcome, which keeps it from opening by itself.
+        await workbench.runCommand("Help: Welcome", "help welcome");
+        // The Welcome page can open in a tab or in a floating window, depending on
+        // workbench.editor.useModal, so look for its content rather than its tab.
+        await page.locator(".gettingStartedContainer").first().waitFor({ state: "visible" });
         await workbench.showHomeAsTilde();
         await workbench.parkPointer();
 
