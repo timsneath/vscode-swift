@@ -93,7 +93,7 @@ export async function resolveVSCodeExecutable(): Promise<string> {
  * terminal are removed, because they would hand the launch over to the VS Code that's already
  * running instead of starting a separate one.
  */
-function captureEnvironment(): Record<string, string> {
+function vscodeProcessEnvironment(): Record<string, string> {
     const env: Record<string, string> = {};
     for (const [name, value] of Object.entries(process.env)) {
         if (value !== undefined && !name.startsWith("VSCODE_") && name !== "ELECTRON_RUN_AS_NODE") {
@@ -123,7 +123,7 @@ export async function installExtensions(
     for (const extension of extensions) {
         args.push("--install-extension", extension);
     }
-    await exec(cli, [...args, "--force"], { env: captureEnvironment() });
+    await exec(cli, [...args, "--force"], { env: vscodeProcessEnvironment() });
 }
 
 export interface LaunchOptions {
@@ -176,6 +176,19 @@ async function checkDisplayFits(app: ElectronApplication): Promise<void> {
 /** How many times to set the window's size if something, such as the window manager, changes it. */
 const RESIZE_ATTEMPTS = 3;
 
+/** How long VS Code can take to start and show its workbench. */
+const LAUNCH_TIMEOUT = 60_000;
+
+/** How long the window can take to reach the capture size after it's resized. */
+const RESIZE_TIMEOUT = 10_000;
+
+/**
+ * How long to wait once the window has been resized. VS Code briefly shows its default theme at
+ * the previous size before it applies the capture's settings, and some window managers maximize
+ * a new window shortly after it appears, which undoes the resize.
+ */
+const RESIZE_SETTLE_TIME = 1500;
+
 export interface CaptureWindow {
     app: ElectronApplication;
     page: Page;
@@ -185,13 +198,7 @@ export interface CaptureWindow {
 
 /** Launches VS Code with a fresh profile and returns its main window at the capture size. */
 export async function launchVSCode(options: LaunchOptions): Promise<CaptureWindow> {
-    const userSettingsDir = path.join(options.userDataDir, "User");
-    await mkdir(userSettingsDir, { recursive: true });
-    await writeFile(
-        path.join(userSettingsDir, "settings.json"),
-        JSON.stringify({ ...SETTINGS, ...options.settings }, undefined, 4)
-    );
-
+    await writeSettings(options.userDataDir, { ...SETTINGS, ...options.settings });
     const app = await electron.launch({
         executablePath: options.executable,
         args: [
@@ -202,75 +209,101 @@ export async function launchVSCode(options: LaunchOptions): Promise<CaptureWindo
             options.extensionsDir,
             ...LAUNCH_ARGS,
         ],
-        env: captureEnvironment(),
-        timeout: 60_000,
+        env: vscodeProcessEnvironment(),
+        timeout: LAUNCH_TIMEOUT,
     });
+    forwardOutput(app, options.log);
+    try {
+        // Draw a mouse pointer in every window, including after VS Code reloads one to open a
+        // folder, because recordings of the page don't include the system's pointer.
+        await app.context().addInitScript({ content: pointerScript() });
+        const page = await app.firstWindow();
+        await page.waitForSelector(".monaco-workbench", { timeout: LAUNCH_TIMEOUT });
+        await page.evaluate(pointerScript());
+        await checkDisplayFits(app);
+        // A zoom level changes the size of the page's CSS pixels by 1.2 for each level.
+        const zoom = 1.2 ** Number(options.settings?.["window.zoomLevel"] ?? 0);
+        await setCaptureSize(app, page, zoom);
+        return { app, page, checkSize: () => checkCaptureSize(page, zoom) };
+    } catch (error) {
+        await app.close().catch(() => {});
+        throw error;
+    }
+}
+
+async function writeSettings(userDataDir: string, settings: Record<string, unknown>) {
+    const userSettingsDir = path.join(userDataDir, "User");
+    await mkdir(userSettingsDir, { recursive: true });
+    await writeFile(
+        path.join(userSettingsDir, "settings.json"),
+        JSON.stringify(settings, undefined, 4)
+    );
+}
+
+/** Sends each line VS Code prints to log, so that launch failures can be diagnosed. */
+function forwardOutput(app: ElectronApplication, log: (message: string) => void) {
     const child = app.process();
     const forward = (stream: string) => (data: Buffer) => {
         for (const line of data.toString("utf8").split("\n")) {
             if (line.trim() !== "") {
-                options.log(`  [vscode ${stream}] ${line}`);
+                log(`  [vscode ${stream}] ${line}`);
             }
         }
     };
     child.stdout?.on("data", forward("stdout"));
     child.stderr?.on("data", forward("stderr"));
     child.once("exit", (code, signal) =>
-        options.log(`  [vscode] Exited with code ${code} and signal ${signal}.`)
+        log(`  [vscode] Exited with code ${code} and signal ${signal}.`)
     );
+}
 
-    try {
-        // Draw a mouse pointer in every window, including after VS Code reloads one to open a
-        // folder, because recordings of the page don't include the system's pointer.
-        await app.context().addInitScript({ content: pointerScript() });
-        const page = await app.firstWindow();
-        await page.waitForSelector(".monaco-workbench", { timeout: 60_000 });
-        await page.evaluate(pointerScript());
-        // A zoom level changes the size of the page's CSS pixels by 1.2 for each level.
-        const zoom = 1.2 ** Number(options.settings?.["window.zoomLevel"] ?? 0);
-        const isCaptureSize =
-            `Math.abs(window.innerWidth * ${zoom} - ${WINDOW_SIZE.width}) < 1 && ` +
-            `Math.abs(window.innerHeight * ${zoom} - ${WINDOW_SIZE.height}) < 1`;
-        const checkSize = async () => {
-            if (!(await page.evaluate(isCaptureSize))) {
-                const size = await page.evaluate(
-                    `[window.innerWidth, window.innerHeight].map(n => Math.round(n * ${zoom}))`
-                );
-                throw new Error(
-                    `The window is ${String(size).replace(",", "×")}, not ` +
-                        `${WINDOW_SIZE.width}×${WINDOW_SIZE.height}. Something, such as the ` +
-                        "window manager, maximized or resized it."
-                );
-            }
-        };
-        await checkDisplayFits(app);
-        for (let attempt = 1; ; attempt++) {
-            await app.evaluate(({ BrowserWindow }, size) => {
-                const window = BrowserWindow.getAllWindows()[0];
-                window.unmaximize();
-                window.setContentSize(size.width, size.height);
-                window.center();
-            }, WINDOW_SIZE);
-            // Let the window take its new size and apply the user's theme before anything is
-            // captured. Until then, VS Code briefly shows its default theme at the previous
-            // size. Some window managers maximize a new window shortly after it appears, which
-            // undoes the resize, so check that the size has held before going on.
-            await page
-                .waitForFunction(isCaptureSize, undefined, { timeout: 10_000 })
-                .catch(() => {});
-            await page.waitForTimeout(1500);
-            try {
-                await checkSize();
-                break;
-            } catch (error) {
-                if (attempt === RESIZE_ATTEMPTS) {
-                    throw error;
-                }
+/**
+ * Sets the window's contents to the capture size, and sets it again if something, such as the
+ * window manager, changes it before it has settled.
+ */
+async function setCaptureSize(app: ElectronApplication, page: Page, zoom: number) {
+    for (let attempt = 1; ; attempt++) {
+        await app.evaluate(({ BrowserWindow }, size) => {
+            const window = BrowserWindow.getAllWindows()[0];
+            window.unmaximize();
+            window.setContentSize(size.width, size.height);
+            window.center();
+        }, WINDOW_SIZE);
+        await page
+            .waitForFunction(
+                ({ zoom, width, height }) =>
+                    Math.abs(window.innerWidth * zoom - width) < 1 &&
+                    Math.abs(window.innerHeight * zoom - height) < 1,
+                { zoom, ...WINDOW_SIZE },
+                { timeout: RESIZE_TIMEOUT }
+            )
+            .catch(() => {});
+        await page.waitForTimeout(RESIZE_SETTLE_TIME);
+        try {
+            await checkCaptureSize(page, zoom);
+            return;
+        } catch (error) {
+            if (attempt === RESIZE_ATTEMPTS) {
+                throw error;
             }
         }
-        return { app, page, checkSize };
-    } catch (error) {
-        await app.close().catch(() => {});
-        throw error;
+    }
+}
+
+/** Fails unless the window's contents are the capture size. */
+async function checkCaptureSize(page: Page, zoom: number) {
+    const size = await page.evaluate(
+        zoom => ({ width: window.innerWidth * zoom, height: window.innerHeight * zoom }),
+        zoom
+    );
+    if (
+        Math.abs(size.width - WINDOW_SIZE.width) >= 1 ||
+        Math.abs(size.height - WINDOW_SIZE.height) >= 1
+    ) {
+        throw new Error(
+            `The window is ${Math.round(size.width)}×${Math.round(size.height)}, not ` +
+                `${WINDOW_SIZE.width}×${WINDOW_SIZE.height}. Something, such as the window ` +
+                "manager, maximized or resized it."
+        );
     }
 }

@@ -30,16 +30,41 @@ const FINAL_FRAME_DURATION_MS = 2500;
  */
 const MAX_FRAME_DURATION_MS = 2000;
 
+/** How many times as fast as it happened a fast-forwarded part plays back, by default. */
+const DEFAULT_FAST_FORWARD_SPEED = 8;
+
+/**
+ * The shortest delay to give a frame, in milliseconds. Browsers show GIF frames with shorter
+ * delays for 100 ms instead, which would make quick movements play slowly.
+ */
+const MIN_FRAME_DELAY_MS = 20;
+
 /** The palette index reserved for pixels that haven't changed since the previous frame. */
 const UNCHANGED_INDEX = 255;
 
-interface Frame {
+/** GIF's disposal method that leaves a frame on screen underneath the next one. */
+const DISPOSE_KEEP_FRAME = 1;
+
+/** About how many pixels, from all frames together, the palette is built from. */
+const PALETTE_SAMPLE_COUNT = 2_000_000;
+
+/**
+ * A frame as Chromium's screencast sent it. Its time is in seconds since the epoch, on the same
+ * clock as Date.now(), which is what fastForward uses to mark where it starts and ends.
+ */
+interface CapturedFrame {
     png: Buffer;
-    /** When the frame is shown in the recording, in seconds from the start. */
-    timestamp: number;
+    capturedAt: number;
 }
 
-/** A part of a recording that plays back faster than it happened. */
+/** A frame of the finished recording. */
+interface Frame {
+    png: Buffer;
+    /** When the frame is shown, in seconds from the start of the recording. */
+    shownAt: number;
+}
+
+/** A part of a recording that plays back faster than it happened, in seconds since the epoch. */
 interface FastForward {
     start: number;
     end: number;
@@ -72,14 +97,14 @@ export async function captureRecording(
     file: string,
     action: (recording: Recording) => Promise<void>
 ): Promise<void> {
-    const frames: Frame[] = [];
+    const frames: CapturedFrame[] = [];
     const fastForwards: FastForward[] = [];
     let finalFrameDuration = FINAL_FRAME_DURATION_MS;
     const session = await page.context().newCDPSession(page);
     session.on("Page.screencastFrame", event => {
         frames.push({
             png: Buffer.from(event.data, "base64"),
-            timestamp: event.metadata.timestamp ?? Date.now() / 1000,
+            capturedAt: event.metadata.timestamp ?? Date.now() / 1000,
         });
         // Chromium only sends the next frame once this one is acknowledged. The window can close
         // while an acknowledgement is on its way, which doesn't matter.
@@ -91,7 +116,7 @@ export async function captureRecording(
         maxHeight: WINDOW_SIZE.height,
     });
     const recording: Recording = {
-        async fastForward(fastAction, speed = 8) {
+        async fastForward(fastAction, speed = DEFAULT_FAST_FORWARD_SPEED) {
             const start = Date.now() / 1000;
             try {
                 return await fastAction();
@@ -117,7 +142,7 @@ export async function captureRecording(
  * Converts the times frames were captured to the times they're shown in the recording: parts
  * that were fast-forwarded play back faster, and no frame is held longer than the maximum.
  */
-function toPlaybackTimes(frames: Frame[], fastForwards: FastForward[]): Frame[] {
+function toPlaybackTimes(frames: CapturedFrame[], fastForwards: FastForward[]): Frame[] {
     // The time from the start of the recording, with fast-forwarded parts shortened.
     const shortened = (time: number) =>
         fastForwards.reduce((result, { start, end, speed }) => {
@@ -127,10 +152,10 @@ function toPlaybackTimes(frames: Frame[], fastForwards: FastForward[]): Frame[] 
     let playback = 0;
     return frames.map((frame, index) => {
         if (index > 0) {
-            const gap = shortened(frame.timestamp) - shortened(frames[index - 1].timestamp);
+            const gap = shortened(frame.capturedAt) - shortened(frames[index - 1].capturedAt);
             playback += Math.min(gap, MAX_FRAME_DURATION_MS / 1000);
         }
-        return { png: frame.png, timestamp: playback };
+        return { png: frame.png, shownAt: playback };
     });
 }
 
@@ -145,7 +170,7 @@ function limitFrameRate(frames: Frame[]): Frame[] {
         if (
             previous === undefined ||
             index === frames.length - 1 ||
-            frame.timestamp - previous.timestamp >= minimumInterval
+            frame.shownAt - previous.shownAt >= minimumInterval
         ) {
             kept.push(frame);
         }
@@ -153,6 +178,10 @@ function limitFrameRate(frames: Frame[]): Frame[] {
     return kept;
 }
 
+/**
+ * Encodes the frames as a GIF that loops. Each frame is shown until the next one's time, and the
+ * last for finalFrameDuration milliseconds.
+ */
 function encodeGif(frames: Frame[], finalFrameDuration: number): Buffer {
     if (frames.length === 0) {
         throw new Error("The recording didn't capture any frames.");
@@ -169,7 +198,7 @@ function encodeGif(frames: Frame[], finalFrameDuration: number): Buffer {
         const current = applyPalette(image.data, colors);
         const next = frames[index + 1];
         const delay = next
-            ? Math.max(20, Math.round((next.timestamp - frame.timestamp) * 1000))
+            ? Math.max(MIN_FRAME_DELAY_MS, Math.round((next.shownAt - frame.shownAt) * 1000))
             : finalFrameDuration;
         if (previous === undefined || previous.length !== current.length) {
             gif.writeFrame(current, image.width, image.height, { palette, delay });
@@ -183,7 +212,7 @@ function encodeGif(frames: Frame[], finalFrameDuration: number): Buffer {
                 delay,
                 transparent: true,
                 transparentIndex: UNCHANGED_INDEX,
-                dispose: 1,
+                dispose: DISPOSE_KEEP_FRAME,
             });
         }
         previous = current;
@@ -191,9 +220,6 @@ function encodeGif(frames: Frame[], finalFrameDuration: number): Buffer {
     gif.finish();
     return Buffer.from(gif.bytes());
 }
-
-/** About how many pixels, from all frames together, the palette is built from. */
-const PALETTE_SAMPLE_COUNT = 2_000_000;
 
 /**
  * Builds one palette for the whole recording from a sample of every frame, so that colors don't

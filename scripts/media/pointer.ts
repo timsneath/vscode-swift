@@ -12,15 +12,18 @@
 //
 //===----------------------------------------------------------------------===//
 /// <reference lib="dom" />
+import { Page } from "playwright-core";
 
 /**
  * Adds an arrow pointer that follows the mouse to the page. It's hidden until the mouse first
- * moves, and window.capturePointer can hide it while still screenshots are taken. This runs in
- * the page, so it can only use what's available there.
+ * moves, and window.capturePointer can hide it, such as while the sidebar is resized. This runs
+ * in the page, so it can only use what's available there.
  */
 function installPointer(): void {
-    const page = window as unknown as { capturePointer?: { setVisible(visible: boolean): void } };
-    if (page.capturePointer !== undefined) {
+    const target = window as unknown as {
+        capturePointer?: { setVisible(visible: boolean): void };
+    };
+    if (target.capturePointer !== undefined) {
         return;
     }
     const install = () => {
@@ -52,7 +55,7 @@ function installPointer(): void {
             },
             true
         );
-        page.capturePointer = {
+        target.capturePointer = {
             setVisible(value: boolean) {
                 visible = value;
                 pointer.style.display = visible && moved ? "block" : "none";
@@ -72,4 +75,9 @@ function installPointer(): void {
  */
 export function pointerScript(): string {
     return `var __name = target => target;\n(${installPointer.toString()})();`;
+}
+
+/** Shows or hides the pointer that pointerScript draws in the page. */
+export async function setPointerVisible(page: Page, visible: boolean): Promise<void> {
+    await page.evaluate(`window.capturePointer?.setVisible(${visible})`);
 }
