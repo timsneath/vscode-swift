@@ -121,18 +121,16 @@ export async function captureScreenshot(
         Math.max(...visible.map(box => box.y + box.height)) + padding
     );
     await setPointerVisible(page, showPointer);
-    // Ask Chromium for the screenshot directly. Playwright's screenshots first add styles to the
-    // page, such as to hide the text cursor, and Chromium then sends a mouse event at the system
-    // pointer's position, which can clear the hover or menu highlight being captured.
-    const session = await page.context().newCDPSession(page);
     try {
-        const { data } = await session.send("Page.captureScreenshot", {
-            format: "png",
-            clip: { x: left, y: top, width: right - left, height: bottom - top, scale: 1 },
-        });
-        await writeFile(file, Buffer.from(data, "base64"));
+        await writeFile(
+            file,
+            await page.screenshot({
+                clip: { x: left, y: top, width: right - left, height: bottom - top },
+                scale: "device",
+                animations: "disabled",
+            })
+        );
     } finally {
-        await session.detach();
         await setPointerVisible(page, true);
     }
 }
