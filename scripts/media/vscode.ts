@@ -242,13 +242,6 @@ export async function launchVSCode(options: LaunchOptions): Promise<CaptureWindo
         await page.waitForSelector(".monaco-workbench", { timeout: LAUNCH_TIMEOUT });
         await page.evaluate(pointerScript());
         await checkDisplayFits(app);
-        // Make the page behave as if its window has the system's focus, whether or not it does.
-        // A window started from a terminal doesn't always get focus, such as on Linux, where
-        // the page then loses focus whenever Chromium updates it, such as for a screenshot,
-        // and VS Code clears menu highlights when that happens. The setting lasts as long as
-        // this session, which stays open until VS Code closes.
-        const focusSession = await app.context().newCDPSession(page);
-        await focusSession.send("Emulation.setFocusEmulationEnabled", { enabled: true });
         // A zoom level changes the size of the page's CSS pixels by 1.2 for each level.
         const zoom = 1.2 ** Number(options.settings?.["window.zoomLevel"] ?? 0);
         await setCaptureSize(app, page, zoom);
