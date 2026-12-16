@@ -11,7 +11,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //
 //===----------------------------------------------------------------------===//
-import { Locator } from "playwright-core";
+import { Locator, Page } from "playwright-core";
 
 import { captureScreenshot } from "../capture";
 import { SWIFT_TIMEOUT } from "../workbench";
@@ -61,6 +61,7 @@ export const runSwiftExecutable: Scenario = {
             await page.waitForTimeout(150);
         }
         await page.waitForTimeout(400);
+        await recordFocusEvents(page);
         await checkHighlighted(menu, "before the screenshot");
         await captureScreenshot(page, output, { around: [button, menu], padding: 12 });
         await checkHighlighted(menu, "after the screenshot");
@@ -73,6 +74,9 @@ export const runSwiftExecutable: Scenario = {
  * different background from the other items. The error lists each item's classes and colors.
  */
 async function checkHighlighted(menu: Locator, when: string): Promise<void> {
+    const events = await menu
+        .page()
+        .evaluate(() => (window as unknown as { captureEvents?: string[] }).captureEvents ?? []);
     const items = await menu.locator(".action-item").evaluateAll(elements =>
         elements.map(element => ({
             text: element.textContent?.trim() ?? "",
@@ -90,7 +94,36 @@ async function checkHighlighted(menu: Locator, when: string): Promise<void> {
     ) {
         throw new Error(
             `Run Swift executable wasn't highlighted in the menu ${when}. Its items are: ` +
-                JSON.stringify(items)
+                `${JSON.stringify(items)}. Since just before the screenshot, the page saw: ` +
+                (events.length > 0 ? events.join(", ") : "no focus, visibility or mouse events")
         );
     }
+}
+
+/**
+ * Records the focus, visibility and mouse events that could clear the menu's highlight, so that
+ * if it's cleared, checkHighlighted can say what cleared it.
+ */
+async function recordFocusEvents(page: Page): Promise<void> {
+    await page.evaluate(() => {
+        const events: string[] = [];
+        (window as unknown as { captureEvents?: string[] }).captureEvents = events;
+        const describe = (target: EventTarget | null) =>
+            target instanceof Element ? target.className || target.tagName : String(target);
+        window.addEventListener("blur", () => events.push("window blur"));
+        window.addEventListener("focus", () => events.push("window focus"));
+        document.addEventListener("visibilitychange", () =>
+            events.push(`visibility ${document.visibilityState}`)
+        );
+        document.addEventListener(
+            "focusout",
+            event => events.push(`focusout from ${describe(event.target)}`),
+            true
+        );
+        document.addEventListener(
+            "mouseout",
+            event => events.push(`mouseout to ${describe(event.relatedTarget)}`),
+            true
+        );
+    });
 }
