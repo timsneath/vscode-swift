@@ -26,6 +26,9 @@ const POINTER_TRAVEL_TIME = 450;
 /** How long the pointer rests on something before clicking it, so its hover state shows. */
 const HOVER_TIME = 250;
 
+/** How long the Quick Input box can take to act on an item that was picked, in milliseconds. */
+const QUICK_INPUT_TIMEOUT = 10_000;
+
 /** How long to wait between key presses when typing, in milliseconds. */
 const TYPING_DELAY = 70;
 
@@ -223,7 +226,9 @@ export class Workbench {
             .locator(".quick-input-list .monaco-list-row", { hasText: text })
             .first();
         await this.click(item, { timeout });
-        await this.quickInput.waitFor({ state: "hidden" }).catch(() => {});
+        // Wait for the item to go, rather than the Quick Input box. Some commands, such as
+        // File: Open Folder, reuse the box for what they show next, so it might not close.
+        await item.waitFor({ state: "hidden", timeout: QUICK_INPUT_TIMEOUT });
     }
 
     /**
