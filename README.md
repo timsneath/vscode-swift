@@ -35,7 +35,7 @@ The welcome walkthrough guides you through the main features the first time you 
 
 ### Building and running executables
 
-<img src="assets/walkthrough/images/runExecutable.gif" width="700" alt="Running a Swift executable from the Run code lens and viewing its output in the terminal">
+<img src="assets/walkthrough/images/runExecutable.gif" width="700" alt="Running a Swift executable from its Run code lens and from the Project Panel, and viewing its output in the Debug Console">
 
 ### Debugging executables
 
@@ -43,13 +43,21 @@ The welcome walkthrough guides you through the main features the first time you 
 
 ### Running tests
 
-<img src="assets/walkthrough/images/runTests.gif" width="700" alt="Running Swift tests from the Test Explorer and viewing the results">
+<img src="assets/walkthrough/images/runTests.gif" width="700" alt="Running Swift tests with code coverage from the Testing view, then viewing the results and the coverage of each file">
+
+### Exploring packages in the Project Panel
+
+<img src="assets/readme/projectPanel.gif" width="700" alt="Expanding the Dependencies, Targets, and Tasks sections of the Project Panel for a Swift package, including the version of each dependency">
+
+### Previewing documentation
+
+<img src="assets/walkthrough/images/previewDocumentation.gif" width="700" alt="Previewing a DocC article beside its source, and watching the preview update while editing the article">
 
 ## Documentation and feedback
 
 The [user documentation](https://docs.swift.org/latest/documentation/userdocs) for this extension provides further details on installation, supported toolchains, features, commands, and settings.
 
-To propose new features, post on the [swift.org forums](https://forums.swift.org) in the [VS Code Swift Extension category](https://forums.swift.org/c/development/vscode-swift-extension/81). If something doesn't work the way you expect, [file an issue in the GitHub repository](https://github.com/swiftlang/vscode-swift/issues/new).
+To propose new features, you can post on the [swift.org forums](https://forums.swift.org) in the [VS Code Swift Extension category](https://forums.swift.org/c/development/vscode-swift-extension/81). If you run into something that doesn't work the way you'd expect, you can [file an issue in the GitHub repository](https://github.com/swiftlang/vscode-swift/issues/new).
 
 ## Extension API
 
@@ -71,7 +79,7 @@ Add the Swift extension to the `extensionDependencies` in your extension's `pack
 "extensionDependencies": ["swiftlang.swift-vscode"]
 ```
 
-The extension initializes its workspace in the background after it activates. Use `waitForWorkspaceContext()` to wait for it to be ready. This method, and the API `version`, require version 2.18.0 or later of the Swift extension.
+The extension initializes its workspace in the background after it activates. Use `waitForWorkspaceContext()` to wait for it to be ready. This method requires version 2.18.0 or later of the Swift extension.
 
 Example usage:
 
@@ -109,6 +117,6 @@ export async function activate(context: vscode.ExtensionContext) {
 
 ## Contributing
 
-The Swift for Visual Studio Code extension is maintained by the Swift project (https://github.com/swiftlang/), and is based on an extension originally created by the [Swift Server Working Group](https://www.swift.org/sswg/). 
+The Swift for Visual Studio Code extension is maintained by the [Swift project](https://github.com/swiftlang/), and is based on an extension originally created by the [Swift Server Working Group](https://www.swift.org/sswg/).
 
-Contributions, including code, tests, and documentation, are welcome. For more details, refer to [CONTRIBUTING.md](CONTRIBUTING.md). The Swift project uses a [Code of Conduct](https://swift.org/code-of-conduct/) to provide clarity on expectations for its members. 
+Contributions, including code, tests, and documentation, are welcome. For more details, refer to [CONTRIBUTING.md](CONTRIBUTING.md). The Swift project uses a [Code of Conduct](https://swift.org/code-of-conduct/) to provide clarity on expectations for its members.
