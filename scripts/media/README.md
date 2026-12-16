@@ -7,7 +7,7 @@
 - **Linux with a desktop session, or macOS.** The published media were captured on Ubuntu. Run the script from a terminal in the desktop session: VS Code opens a real window, so it won't work over SSH without a display.
 - **A display with room for a 960×635 window**, plus its title bar and frame, after any display scaling. For a VM, make its window big enough, or give it a higher resolution.
 - **Node.js** at the version in `.nvmrc`, with the repository's dependencies installed (`npm ci`).
-- **A Swift toolchain** on `PATH`, including LLDB, which the debugger recordings use. A toolchain from swiftly works. On macOS, the Command Line Tools aren't enough, because they don't include XCTest, which Vapor's tests use. Select Xcode with `xcode-select`, or use a swift.org toolchain.
+- **A Swift toolchain** on `PATH`, including LLDB, which the debugger recordings use. A toolchain from swiftly works. On macOS, the Command Line Tools aren't enough: they can't build SlothCreator, or Vapor's tests, which use XCTest, on macOS. Select Xcode with `xcode-select`, or use a swift.org toolchain.
 - **git and unzip**, which prepare the Vapor and SlothCreator projects.
 - **Network access** to download VS Code, the LLDB DAP extension from the Marketplace, Vapor and its dependencies from GitHub, and Apple's SlothCreator sample.
 - **An empty or missing `~/swift` folder.** See [Folders the script uses](#folders-the-script-uses).

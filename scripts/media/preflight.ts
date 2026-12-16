@@ -108,8 +108,8 @@ async function findToolchainProblems(scenarios: Scenario[]): Promise<string[]> {
         return [];
     }
     return [
-        "swift comes from the Command Line Tools, which can't build SlothCreator, or " +
-            "Vapor's tests, which use XCTest. Select Xcode with sudo xcode-select --switch " +
+        "swift comes from the Command Line Tools, which can't build SlothCreator, or Vapor's " +
+            "tests (which use XCTest), on macOS. Select Xcode with sudo xcode-select --switch " +
             "/Applications/Xcode.app, or put a swift.org toolchain first on PATH, such as " +
             "with swiftly.",
     ];
