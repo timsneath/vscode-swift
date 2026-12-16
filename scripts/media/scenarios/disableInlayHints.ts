@@ -83,8 +83,9 @@ export const disableInlayHints: Scenario = {
                     .first()
                     .waitFor({ state: "visible" });
                 await page.waitForTimeout(800);
-                // The file is an empty object, {}, so type the setting after its opening brace.
-                await workbench.goToLine(1, 2);
+                // The file is an empty object, with the cursor before its opening brace, so type
+                // the setting after the brace.
+                await page.keyboard.press("End");
                 await workbench.type(
                     '\n    "[swift]": {\n        "editor.inlayHints.enabled": "off"\n    }'
                 );

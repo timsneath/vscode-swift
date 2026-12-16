@@ -34,9 +34,18 @@ export const runSwiftExecutable: Scenario = {
         await workbench.openFile("Sources/hello_world/hello_world.swift");
         await workbench.waitForIdle();
         await workbench.clearNotifications();
-        const button = page.locator(".editor-actions .monaco-dropdown-with-primary").first();
+        // The button shows Run Swift executable or Debug Swift executable, with a chevron
+        // beside it that opens the menu.
+        const button = page
+            .locator(".editor-actions .action-item", {
+                has: page.locator(
+                    '.action-label[aria-label^="Debug Swift executable"], ' +
+                        '.action-label[aria-label^="Run Swift executable"]'
+                ),
+            })
+            .first();
         await button.waitFor({ state: "visible", timeout: SWIFT_TIMEOUT });
-        await workbench.click(button.locator(".dropdown-action-container .action-label"));
+        await workbench.click(button.locator(".action-label").last());
         const menu = page.locator(".monaco-menu-container").first();
         await menu.waitFor({ state: "visible" });
         await workbench.hover(

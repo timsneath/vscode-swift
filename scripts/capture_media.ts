@@ -20,7 +20,7 @@
 // See scripts/media/README.md for what it needs, the folders it uses, and troubleshooting.
 import { spawn } from "child_process";
 import { rmSync } from "fs";
-import { appendFile, cp, mkdir, readFile, rm, stat } from "fs/promises";
+import { appendFile, cp, mkdir, readFile, rm, stat, writeFile } from "fs/promises";
 import * as os from "os";
 import * as path from "path";
 
@@ -167,7 +167,9 @@ async function captureScenario(
     await mkdir(path.dirname(output), { recursive: true });
     const userDataDir = path.join(tempDir, `user-data-${scenario.name}`);
     const screenshot = path.join(logsDir, `failure-${scenario.name}.png`);
+    const html = path.join(logsDir, `failure-${scenario.name}.html`);
     await rm(screenshot, { force: true });
+    await rm(html, { force: true });
     // Projects that the scenario makes itself, which are removed once VS Code has closed.
     const scenarioFolders: string[] = [];
     await print(`Capturing ${scenario.name}...`);
@@ -231,12 +233,8 @@ async function captureScenario(
             throw error;
         }
         await print(`  Failed: ${error instanceof Error ? error.stack : error}`);
-        const saved = await window?.page.screenshot({ path: screenshot }).then(
-            () => true,
-            () => false
-        );
-        if (saved) {
-            await print(`  Saved a screenshot of the window to ${screenshot}.`);
+        if (window !== undefined) {
+            await saveFailureDetails(window, screenshot, html, print);
         }
         return undefined;
     } finally {
@@ -255,6 +253,26 @@ async function captureScenario(
             () => {}
         );
         await log(`  Saved VS Code's logs to ${vscodeLogsDir}.`);
+    }
+}
+
+/**
+ * Saves a screenshot of the window and its HTML, which shows what selectors can match when VS
+ * Code's markup has changed.
+ */
+async function saveFailureDetails(
+    window: CaptureWindow,
+    screenshot: string,
+    html: string,
+    print: (message: string) => Promise<void>
+): Promise<void> {
+    try {
+        await window.page.screenshot({ path: screenshot });
+        await print(`  Saved a screenshot of the window to ${screenshot}.`);
+        await writeFile(html, await window.page.content());
+        await print(`  Saved the window's HTML to ${html}.`);
+    } catch {
+        // The window has closed, so there's nothing to save.
     }
 }
 
