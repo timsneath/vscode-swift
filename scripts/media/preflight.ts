@@ -14,7 +14,7 @@
 // Checks that a capture run has what it needs before it starts, so that a missing tool or a
 // folder left behind by an earlier run fails in seconds with an explanation, rather than partway
 // through a recording.
-import { readFile, readdir, realpath } from "fs/promises";
+import { readFile, readdir } from "fs/promises";
 import * as path from "path";
 
 import { findExecutable, runForAllOutput, runForOutput } from "./commands";
@@ -105,13 +105,6 @@ async function findSourceDirProblems(): Promise<string[]> {
 /** Returns warnings about things that can spoil a capture, but don't always. */
 async function findWarnings(scenarios: Scenario[]): Promise<string[]> {
     const warnings: string[] = [];
-    if (await isSwiftManagedBySwiftly()) {
-        warnings.push(
-            "This toolchain is managed by swiftly. When a test fails, swiftly prints its own " +
-                "RunProgramError, which appears in the recording, so use a toolchain that isn't " +
-                "managed by swiftly for captures you intend to publish."
-        );
-    }
     if (usesDebugger(scenarios) && (await hasSmeWithoutSve())) {
         warnings.push(
             "This CPU has SME but not SVE, which is how Apple's M4 and later chips appear in a " +
@@ -153,20 +146,6 @@ export async function checkDebugger(packageFolder: string, product: string): Pro
             `To reproduce it, run: lldb --batch -o run ${program}\n` +
             output.trim().split("\n").slice(-10).join("\n")
     );
-}
-
-/**
- * Returns whether the swift command on PATH is one of swiftly's proxies. swiftly keeps them in a
- * folder called swiftly (~/.swiftly/bin on macOS, ~/.local/share/swiftly/bin on Linux), and
- * they're links to the swiftly executable itself.
- */
-async function isSwiftManagedBySwiftly(): Promise<boolean> {
-    const swift = await findExecutable("swift");
-    if (swift === undefined) {
-        return false;
-    }
-    const resolved = await realpath(swift).catch(() => swift);
-    return path.basename(resolved) === "swiftly" || swift.split(path.sep).includes("swiftly");
 }
 
 /** Returns whether the CPU has SME but not SVE, which some debuggers can't handle on Linux. */

@@ -30,9 +30,9 @@ const TEST_RUN_SPEED = 11;
  * Running all of Vapor's tests with code coverage from the Testing view, ending with the results
  * and the Test Coverage view. The test run is sped up in the recording.
  *
- * Capture this with a toolchain that isn't managed by swiftly. swiftly 1.2.0 prints a detailed
- * RunProgramError, including the whole environment, whenever `swiftly run swift test` exits
- * with a failure, and that output appears in the Test Results view.
+ * If a test fails with a toolchain that swiftly manages, swiftly 1.2.0 also prints a detailed
+ * RunProgramError, including the whole environment, in the Test Results view. Preparing Vapor
+ * runs its tests first and stops if any fail, so this only happens if a test is flaky.
  */
 export const runTests: Scenario = {
     name: "runTests",
