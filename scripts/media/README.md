@@ -1,17 +1,16 @@
 # Capturing README and walkthrough media
 
-`npm run capture-media` makes the screenshots and GIFs in the README and the welcome walkthrough. It drives a real copy of VS Code with this repository's extension installed. Each capture is a scenario that opens a project, clicks through the extension's UI, and saves a screenshot or recording. That way the media can be remade whenever the extension or VS Code changes.
+`npm run capture-media` makes the GIFs in the README and the welcome walkthrough. It drives a real copy of VS Code with this repository's extension installed. Each capture is a scenario that opens a project, clicks through the extension's UI, and saves a recording. That way the media can be remade whenever the extension or VS Code changes.
 
 ## Requirements
 
 - **Linux with a desktop session, or macOS.** The published media were captured on Ubuntu. Run the script from a terminal in the desktop session: VS Code opens a real window, so it won't work over SSH without a display.
 - **A display with room for a 960×635 window**, plus its title bar and frame, after any display scaling. For a VM, make its window big enough, or give it a higher resolution.
 - **Node.js** at the version in `.nvmrc`, with the repository's dependencies installed (`npm ci`).
-- **A Swift toolchain** on `PATH`, including LLDB, which the debugger recordings use. Don't use a toolchain that swiftly manages for captures you intend to publish: when a test fails, swiftly prints its own error, and that appears in the recording.
+- **A Swift toolchain** on `PATH`, including LLDB, which the debugger recordings use. Don't use a toolchain that swiftly manages for captures you intend to publish: when a test fails, swiftly prints its own error, and that appears in the recording. The script warns you if `swift` comes from swiftly.
 - **git and unzip**, which prepare the Vapor and SlothCreator projects.
 - **Network access** to download VS Code, the LLDB DAP extension from the Marketplace, Vapor and its dependencies from GitHub, and Apple's SlothCreator sample.
 - **An empty or missing `~/swift` folder.** See [Folders the script uses](#folders-the-script-uses).
-- Optionally, **oxipng**, which shrinks PNG screenshots without changing them.
 
 The script checks the requirements it can before it starts, and lists everything that's missing. It checks the display once VS Code's window opens.
 
@@ -58,7 +57,7 @@ Some differences between runs are expected: process IDs, test durations, timesta
 
 | Folder | What's in it |
 |---|---|
-| `~/swift` | The projects that scenarios open, so that their paths look like the ones people have. The script creates the folder if it's missing, and removes the projects it made when it finishes. It also removes them if you stop it with Ctrl+C. It never removes anything it didn't make, so it won't start if the folder has something in it. |
+| `~/swift` | The projects that scenarios open, so that their paths look like the ones people have. The script creates the folder if it's missing, and when it finishes, or you stop it with Ctrl+C, it removes the projects it made, and the folder too if it created it. It never removes anything it didn't make, so it won't start if the folder has something in it. |
 | `.media-capture/` | `capture.log`, VS Code's logs for each scenario in `logs-<scenario>`, and a screenshot of the window in `failure-<scenario>.png` for each scenario that failed. git ignores it. |
 | `.vscode-test/` | Downloaded copies of VS Code, the LLDB DAP extension in `capture-extensions`, and the Vapor clone and SlothCreator download in `capture-projects`. These are kept between runs to save time, and are safe to delete. |
 | `/tmp/vscode-swift-media-*` | VS Code's user data for each scenario, deleted at the end of the run. |
@@ -77,4 +76,4 @@ Some differences between runs are expected: process IDs, test durations, timesta
 
 ## Adding or changing a scenario
 
-Scenarios are in `scenarios/`, and `scenarios/index.ts` lists them in the order they run. A scenario names the asset it writes and the project it opens, and its `run` function drives VS Code through `Workbench`, in `workbench.ts`, which has helpers for clicking, typing and expanding views. To make a screenshot, call `captureScreenshot`. To make a GIF, call `captureRecording`, which can speed up slow parts with `fastForward` and hold the last frame longer with `holdLastFrame`. If the scenario uses the debugger, set `debuggedProduct`, so that the script checks LLDB before it starts. Then capture just that scenario with `--only` while you work on it.
+Scenarios are in `scenarios/`, and `scenarios/index.ts` lists them in the order they run. A scenario names the asset it writes and the project it opens, and its `run` function drives VS Code through `Workbench`, in `workbench.ts`, which has helpers for clicking, typing and expanding views. To record it, call `captureRecording`, which can speed up slow parts with `fastForward` and hold the last frame longer with `holdLastFrame`. If the scenario uses the debugger, set `debuggedProduct`, so that the script checks LLDB before it starts. Then capture just that scenario with `--only` while you work on it.

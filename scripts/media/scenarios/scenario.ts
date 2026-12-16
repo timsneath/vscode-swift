@@ -22,13 +22,13 @@ export interface ScenarioContext {
     /** The file to write the capture to. */
     output: string;
     /**
-     * Returns the path for a project that the scenario makes in SOURCE_DIR, which is removed
-     * once VS Code has closed.
+     * Returns the path for a project that the scenario makes in SOURCE_DIR, such as with Create
+     * New Project. The project is removed once VS Code has closed.
      */
-    newSourceFolder(name: string): Promise<string>;
+    reserveSourceFolder(name: string): Promise<string>;
 }
 
-/** A single screenshot or recording. */
+/** A single recording, and how to set up VS Code for it. */
 export interface Scenario {
     name: string;
     /** Where the capture is saved, relative to the repository root. */

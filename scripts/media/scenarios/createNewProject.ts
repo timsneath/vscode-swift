@@ -15,6 +15,7 @@ import { readdir } from "fs/promises";
 
 import { captureRecording } from "../capture";
 import { SOURCE_DIR } from "../projects";
+import { SWIFT_TIMEOUT } from "../workbench";
 import { Scenario } from "./scenario";
 
 /**
@@ -31,13 +32,14 @@ export const createNewProject: Scenario = {
         // Start the folder picker in the folder that the package is created in.
         "files.dialog.defaultPath": SOURCE_DIR,
     },
-    async run({ page, workbench, output, newSourceFolder }) {
+    async run({ page, workbench, output, reserveSourceFolder }) {
         // The folder picker shows what's in the folder, which should only be the new package.
+        // checkPrerequisites makes sure that it's empty at the start of the run, but this still
+        // matters if a scenario that runs earlier leaves something there.
         if ((await readdir(SOURCE_DIR)).length > 0) {
             throw new Error(`${SOURCE_DIR} must be empty, because the folder picker shows it.`);
         }
-        // Remove the new package once VS Code has closed.
-        await newSourceFolder("hello-world");
+        await reserveSourceFolder("hello-world");
 
         await workbench.showHomeAsTilde();
         await captureRecording(page, output, async recording => {
@@ -60,7 +62,7 @@ export const createNewProject: Scenario = {
                 workbench
                     .treeItem("Sources")
                     .first()
-                    .waitFor({ state: "visible", timeout: 120_000 })
+                    .waitFor({ state: "visible", timeout: SWIFT_TIMEOUT })
             );
             await page.waitForTimeout(500);
             await workbench.expandTreeItem("Sources");
@@ -71,7 +73,7 @@ export const createNewProject: Scenario = {
                 await page
                     .locator(".codelens-decoration", { hasText: "Run hello_world" })
                     .first()
-                    .waitFor({ state: "visible", timeout: 120_000 });
+                    .waitFor({ state: "visible", timeout: SWIFT_TIMEOUT });
                 await workbench.waitForIdle();
             });
             await page.waitForTimeout(1500);

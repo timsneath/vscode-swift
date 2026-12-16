@@ -51,16 +51,14 @@ export const debugExecutable: Scenario = {
             await page.mouse.up();
             await page.waitForTimeout(600);
 
+            const debugToolbar = page.locator(".debug-toolbar");
             await workbench.clickEditorAction("Debug Swift executable");
-            await page
-                .locator(".debug-toolbar")
-                .waitFor({ state: "visible", timeout: SWIFT_TIMEOUT });
+            await debugToolbar.waitFor({ state: "visible", timeout: SWIFT_TIMEOUT });
             await workbench.expandTreeItem("Scope Locals", "Variables");
             await workbench.treeItem("self", "Variables").first().waitFor({ state: "visible" });
             await workbench.parkPointer();
             await page.waitForTimeout(2000);
 
-            const debugToolbar = page.locator(".debug-toolbar");
             await workbench.click(debugToolbar.getByRole("button", { name: /^Continue/ }));
             await debugToolbar.waitFor({ state: "hidden", timeout: SWIFT_TIMEOUT });
             await workbench.parkPointer();

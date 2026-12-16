@@ -14,6 +14,7 @@
 import * as os from "os";
 import { Locator, Page } from "playwright-core";
 
+import { setPointerVisible } from "./pointer";
 import { WINDOW_SIZE } from "./vscode";
 
 /** How long to wait for the Swift extension to load a package, build it, or run its tests. */
@@ -27,6 +28,12 @@ const HOVER_TIME = 250;
 
 /** How long to wait between key presses when typing, in milliseconds. */
 const TYPING_DELAY = 70;
+
+/** How long typed text stays on screen before it's accepted, so that it can be read. */
+const READING_TIME = 300;
+
+/** How often the pointer moves while it travels, in milliseconds: once a frame at 60 Hz. */
+const POINTER_STEP_INTERVAL = 16;
 
 /**
  * Drives the VS Code workbench like a person would: the pointer moves to what it clicks, and
@@ -51,28 +58,30 @@ export class Workbench {
      * Moves the pointer to the given point like a person would: it speeds up and slows down,
      * follows a slight curve rather than a straight line, and takes longer to go further.
      */
-    async movePointer(x: number, y: number, duration?: number): Promise<void> {
+    async movePointer(x: number, y: number): Promise<void> {
         const start = { ...this.pointer };
         const distance = Math.hypot(x - start.x, y - start.y);
         if (distance < 1) {
             return;
         }
-        const travelTime = duration ?? Math.min(900, POINTER_TRAVEL_TIME * 0.5 + distance * 0.8);
-        // Bend the path a little to one side, using a control point off the midpoint.
+        const travelTime = Math.min(900, POINTER_TRAVEL_TIME * 0.5 + distance * 0.8);
+        // The path is a quadratic Bézier curve, bent a little to one side by a control point
+        // off the midpoint.
         const bend = Math.min(40, distance * 0.12);
         const control = {
             x: (start.x + x) / 2 - ((y - start.y) / distance) * bend,
             y: (start.y + y) / 2 + ((x - start.x) / distance) * bend,
         };
-        const steps = Math.max(2, Math.round(travelTime / 16));
+        const steps = Math.max(2, Math.round(travelTime / POINTER_STEP_INTERVAL));
         for (let step = 1; step <= steps; step++) {
+            // Ease in and out (quadratically), so the pointer speeds up and then slows down.
             const progress = step / steps;
             const t = progress < 0.5 ? 2 * progress ** 2 : 1 - (-2 * progress + 2) ** 2 / 2;
             await this.page.mouse.move(
                 (1 - t) ** 2 * start.x + 2 * (1 - t) * t * control.x + t ** 2 * x,
                 (1 - t) ** 2 * start.y + 2 * (1 - t) * t * control.y + t ** 2 * y
             );
-            await this.page.waitForTimeout(16);
+            await this.page.waitForTimeout(POINTER_STEP_INTERVAL);
         }
         this.pointer = { x, y };
     }
@@ -90,6 +99,8 @@ export class Workbench {
             if (box === null) {
                 throw new Error(`Couldn't find where to click for ${locator}.`);
             }
+            // Always move on the first attempt, even if the pointer is already over the element,
+            // so that its hover state shows before the click. After that, stop once it's there.
             const { x, y } = this.pointer;
             if (
                 attempt > 1 &&
@@ -190,7 +201,7 @@ export class Workbench {
         await this.quickInput.waitFor({ state: "visible" });
         await this.quickInput.selectText();
         await this.type(value);
-        await this.page.waitForTimeout(300);
+        await this.page.waitForTimeout(READING_TIME);
         await this.page.keyboard.press("Enter");
     }
 
@@ -247,11 +258,10 @@ export class Workbench {
     }
 
     /**
-     * Returns the tree item whose accessible name starts with the given word or words, ignoring
-     * case. "Vapor" matches "Vapor" and "Vapor, 3 tests" but not "VaporTests". Case
-     * is ignored because SwiftPM lowercases some names, such as the identities of local
-     * dependencies. Pass a view's title to only look in that view, which matters when the same
-     * name appears in more than one, such as a target and its folder of sources.
+     * Returns the tree items whose accessible names start with the given words, as
+     * startsWithWords describes. Case is ignored because SwiftPM lowercases some names, such as
+     * the identities of local dependencies. Pass a view's title to only look in that view, which
+     * matters when the same name appears in more than one, such as a target and its sources.
      */
     treeItem(name: string, view?: string): Locator {
         const scope =
@@ -259,12 +269,10 @@ export class Workbench {
                 ? this.page
                 : this.page.locator(".pane", {
                       has: this.page.locator(".pane-header .title", {
-                          hasText: new RegExp(`^${escapeRegExp(view)}(?![\\w])`, "i"),
+                          hasText: startsWithWords(view),
                       }),
                   });
-        return scope.getByRole("treeitem", {
-            name: new RegExp(`^${escapeRegExp(name)}(?![\\w])`, "i"),
-        });
+        return scope.getByRole("treeitem", { name: startsWithWords(name) });
     }
 
     /** Expands a tree item, optionally in a particular view, if it's collapsed. */
@@ -298,9 +306,7 @@ export class Workbench {
     private async setViewExpanded(title: string, expanded: boolean, timeout?: number) {
         const header = this.page
             .locator(".pane-header", {
-                has: this.page.locator(".title", {
-                    hasText: new RegExp(`^${escapeRegExp(title)}(?![\\w])`, "i"),
-                }),
+                has: this.page.locator(".title", { hasText: startsWithWords(title) }),
             })
             .first();
         await header.waitFor({ state: "visible", timeout });
@@ -332,7 +338,7 @@ export class Workbench {
     async hidePanel(): Promise<void> {
         const hide = this.page.locator(".part.panel .action-label[aria-label^='Hide Panel']");
         if (await hide.isVisible()) {
-            await hide.click();
+            await this.click(hide);
             await hide.waitFor({ state: "hidden" });
         }
     }
@@ -383,12 +389,12 @@ export class Workbench {
         }
         const edge = sidebar.x + sidebar.width;
         const y = sidebar.y + sidebar.height / 2;
-        await this.page.evaluate("window.capturePointer?.setVisible(false)");
+        await setPointerVisible(this.page, false);
         await this.page.mouse.move(edge, y);
         await this.page.mouse.down();
         await this.page.mouse.move(sidebar.x + width, y, { steps: 10 });
         await this.page.mouse.up();
-        await this.page.evaluate("window.capturePointer?.setVisible(true)");
+        await setPointerVisible(this.page, true);
         this.pointer = { x: sidebar.x + width, y };
     }
 
@@ -413,6 +419,11 @@ export class Workbench {
     }
 }
 
-function escapeRegExp(text: string): string {
-    return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+/**
+ * Returns a pattern for text that starts with the given words, ignoring case. "Vapor" matches
+ * "Vapor" and "Vapor, 3 tests" but not "VaporTests".
+ */
+function startsWithWords(words: string): RegExp {
+    const escaped = words.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    return new RegExp(`^${escaped}(?![\\w])`, "i");
 }
